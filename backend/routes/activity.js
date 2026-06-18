@@ -1,14 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const History = require('../models/History');
+const { protect } = require('../middleware/auth');
 
 // GET /api/activity/log — Fetch all activity records, most recent first
-router.get('/log', async (req, res) => {
+router.get('/log', protect, async (req, res) => {
   try {
-    const { userId } = req.query;
-    const currentUserId = userId || 'default_user';
-
-    const records = await History.find({ userId: currentUserId })
+    const records = await History.find({ userId: req.user.id })
       .sort({ exactTimestamp: -1 })
       .limit(100);
 
@@ -20,12 +18,12 @@ router.get('/log', async (req, res) => {
 });
 
 // POST /api/activity/log — Manually insert a new log entry (internal helper)
-router.post('/log', async (req, res) => {
+router.post('/log', protect, async (req, res) => {
   try {
-    const { userId, logType, title, metaDetails } = req.body;
+    const { logType, title, metaDetails } = req.body;
 
     const entry = new History({
-      userId: userId || 'default_user',
+      userId: req.user.id,
       logType,
       title,
       metaDetails: metaDetails || ''
@@ -42,9 +40,10 @@ router.post('/log', async (req, res) => {
 // DELETE /api/activity/purge-empty
 // One-time migration: remove stale history records that have no extractedItems data
 // (records created before the extractedItems schema field was added)
-router.delete('/purge-empty', async (req, res) => {
+router.delete('/purge-empty', protect, async (req, res) => {
   try {
     const result = await History.deleteMany({
+      userId: req.user.id,
       logType: 'prescription_scanned',
       $or: [
         { extractedItems: { $exists: false } },
@@ -52,7 +51,7 @@ router.delete('/purge-empty', async (req, res) => {
       ]
     });
 
-    console.log(`[Activity] Purged ${result.deletedCount} stale history records with no extractedItems.`);
+    console.log(`[Activity] Purged ${result.deletedCount} stale history records with no extractedItems for user ${req.user.id}.`);
     res.status(200).json({
       success: true,
       message: `Purged ${result.deletedCount} stale records. Scan a new prescription to generate fresh history entries.`

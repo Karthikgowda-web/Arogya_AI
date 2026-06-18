@@ -22,13 +22,19 @@ const SymptomModal = ({ isOpen, onClose }) => {
     if (!textInput.trim()) return;
     setStatus('processing');
     try {
+      const token = localStorage.getItem('aarogya_token');
+      const headers = { 
+        'Content-Type': 'application/json',
+        'Accept-Language': i18n.language,
+        'X-User-Language': i18n.language
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const response = await fetch(`${API_BASE_URL}/analyze-text`, {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Accept-Language': i18n.language,
-          'X-User-Language': i18n.language
-        },
+        headers,
         body: JSON.stringify({ text: textInput })
       });
       const data = await response.json();
@@ -120,12 +126,18 @@ const SymptomModal = ({ isOpen, onClose }) => {
     formData.append('audio', blob, 'recording.webm');
 
     try {
+      const token = localStorage.getItem('aarogya_token');
+      const headers = {
+        'Accept-Language': i18n.language,
+        'X-User-Language': i18n.language
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const response = await fetch(`${API_BASE_URL}/transcribe`, {
         method: 'POST',
-        headers: {
-          'Accept-Language': i18n.language,
-          'X-User-Language': i18n.language
-        },
+        headers,
         body: formData,
       });
 
@@ -174,7 +186,15 @@ const SymptomModal = ({ isOpen, onClose }) => {
 
   const resetSession = async () => {
     try {
-      await fetch(`${API_BASE_URL}/reset`, { method: 'POST' });
+      const token = localStorage.getItem('aarogya_token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      await fetch(`${API_BASE_URL}/reset`, { 
+        method: 'POST',
+        headers
+      });
       setStatus('idle');
       setResult(null);
       setIsRecording(false);

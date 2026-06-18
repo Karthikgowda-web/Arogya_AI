@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Reminder = require('../models/Reminder');
 const History = require('../models/History');
+const User = require('../models/User');
+const { protect } = require('../middleware/auth');
 const { Groq } = require('groq-sdk');
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -32,9 +34,10 @@ async function translateText(text, targetLang) {
 }
 
 // POST /api/reminders/activate
-router.post('/activate', async (req, res) => {
+router.post('/activate', protect, async (req, res) => {
   try {
-    const { medicationName, time, channels, phone } = req.body;
+    const { medicationName, time, channels, phone, dependentId } = req.body;
+    const currentUserId = dependentId || req.user.id;
     
     if (!medicationName || !time) {
       return res.status(400).json({ success: false, error: "Medication name and time are required." });
@@ -62,6 +65,7 @@ router.post('/activate', async (req, res) => {
 
     // Create or update the active reminder node in MongoDB
     const activeDoc = {
+      userId: currentUserId,
       medicationName,
       alertTime,
       isPushActive: channels?.push || false,
@@ -72,7 +76,7 @@ router.post('/activate', async (req, res) => {
 
     // Use updateOne with upsert to prevent duplicates if user hits 'Activate' multiple times
     await Reminder.updateOne(
-      { medicationName, timeString: time },
+      { userId: currentUserId, medicationName, timeString: time },
       { $set: activeDoc },
       { upsert: true }
     );
@@ -91,10 +95,10 @@ router.post('/activate', async (req, res) => {
 });
 
 // POST /api/reminders/bulk-schedule
-router.post('/bulk-schedule', async (req, res) => {
+router.post('/bulk-schedule', protect, async (req, res) => {
   try {
-    const { prescriptionDate, medications, userId } = req.body;
-    const currentUserId = userId || 'default_user';
+    const { prescriptionDate, medications, dependentId } = req.body;
+    const currentUserId = dependentId || req.user.id;
 
     if (!medications || !Array.isArray(medications)) {
       return res.status(400).json({ success: false, error: "Medications array is required." });
@@ -137,10 +141,10 @@ router.post('/bulk-schedule', async (req, res) => {
 
     // Write a real-time history log entry for this prescription scan event
     await History.create({
-      userId: currentUserId,
+      userId: req.user.id,
       logType: 'prescription_scanned',
       title: 'Prescription Scan',
-      metaDetails: `Extracted ${medications.length} medication${medications.length !== 1 ? 's' : ''}`,
+      metaDetails: `Extracted ${medications.length} medication${medications.length !== 1 ? 's' : ''}${dependentId ? ' for dependent' : ''}`,
       extractedItems: medications.map(m => ({
         name: m.name || 'Unknown',
         dosage: m.dosage || 'As directed',
@@ -162,28 +166,39 @@ router.post('/bulk-schedule', async (req, res) => {
 });
 
 // POST /api/reminders/check — Mark a reminder as taken and log to history
-router.post('/check', async (req, res) => {
+router.post('/check', protect, async (req, res) => {
   try {
-    const { reminderId, userId } = req.body;
-    const currentUserId = userId || 'default_user';
+    const { reminderId } = req.body;
 
     if (!reminderId) {
       return res.status(400).json({ success: false, error: 'reminderId is required.' });
     }
 
-    const reminder = await Reminder.findByIdAndUpdate(
-      reminderId,
-      { $set: { status: 'taken' } },
-      { new: true }
-    );
+    const reminder = await Reminder.findById(reminderId);
 
     if (!reminder) {
       return res.status(404).json({ success: false, error: 'Reminder not found.' });
     }
 
+    // Verify ownership: reminder must belong to user or their dependent
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'User unauthorized' });
+    }
+
+    const isOwner = reminder.userId.toString() === req.user.id;
+    const isDependentOwner = user.dependents.some(dep => dep._id.toString() === reminder.userId.toString());
+
+    if (!isOwner && !isDependentOwner) {
+      return res.status(403).json({ success: false, error: 'Access denied: not your reminder.' });
+    }
+
+    reminder.status = 'taken';
+    await reminder.save();
+
     // Write real-time history log for this checkmark event
     await History.create({
-      userId: currentUserId,
+      userId: req.user.id,
       logType: 'medication_taken',
       title: reminder.medicationName,
       metaDetails: `${reminder.dosage} • Scheduled for ${reminder.timeString}`,
@@ -198,11 +213,19 @@ router.post('/check', async (req, res) => {
 });
 
 // GET /api/reminders/today
-router.get('/today', async (req, res) => {
+router.get('/today', protect, async (req, res) => {
   try {
-    const { userId, lang } = req.query;
-    const currentUserId = userId || 'default_user';
+    const { dependentId, lang } = req.query;
+    const currentUserId = dependentId || req.user.id;
     const targetLang = (lang || 'en').trim().toLowerCase();
+
+    // Verify ownership access to dependent profile
+    if (currentUserId !== req.user.id) {
+      const user = await User.findById(req.user.id);
+      if (!user || !user.dependents.some(dep => dep._id.toString() === currentUserId.toString())) {
+        return res.status(403).json({ success: false, error: 'Access denied.' });
+      }
+    }
 
     const reminders = await Reminder.find({ userId: currentUserId }).sort({ hourTarget: 1 });
 
@@ -241,28 +264,38 @@ router.get('/today', async (req, res) => {
 });
 
 // PATCH /api/reminders/:reminderId/status — Update medication status dynamically
-router.patch('/:reminderId/status', async (req, res) => {
+router.patch('/:reminderId/status', protect, async (req, res) => {
   try {
     const { reminderId } = req.params;
     const { status } = req.body;
-    const currentUserId = req.body.userId || 'default_user';
-
     const newStatus = (status || 'taken').toLowerCase();
 
-    const reminder = await Reminder.findByIdAndUpdate(
-      req.params.reminderId || reminderId,
-      { $set: { status: newStatus } },
-      { new: true }
-    );
+    const reminder = await Reminder.findById(reminderId);
 
     if (!reminder) {
       return res.status(404).json({ success: false, error: 'Reminder not found.' });
     }
 
+    // Verify ownership
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'User unauthorized' });
+    }
+
+    const isOwner = reminder.userId.toString() === req.user.id;
+    const isDependentOwner = user.dependents.some(dep => dep._id.toString() === reminder.userId.toString());
+
+    if (!isOwner && !isDependentOwner) {
+      return res.status(403).json({ success: false, error: 'Access denied.' });
+    }
+
+    reminder.status = newStatus;
+    await reminder.save();
+
     // Write real-time history log for this status update
     if (newStatus === 'taken' || newStatus === 'done') {
       await History.create({
-        userId: currentUserId,
+        userId: req.user.id,
         logType: 'medication_taken',
         title: reminder.medicationName,
         metaDetails: `${reminder.dosage} • Scheduled for ${reminder.timeString}`,
@@ -278,9 +311,29 @@ router.patch('/:reminderId/status', async (req, res) => {
 });
 
 // DELETE /api/reminders/item/:reminderId
-router.delete('/item/:reminderId', async (req, res) => {
+router.delete('/item/:reminderId', protect, async (req, res) => {
   try {
-    await Reminder.findByIdAndDelete(req.params.reminderId);
+    const { reminderId } = req.params;
+    const reminder = await Reminder.findById(reminderId);
+
+    if (!reminder) {
+      return res.status(404).json({ success: false, error: 'Reminder not found.' });
+    }
+
+    // Verify ownership
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(401).json({ success: false, error: 'User unauthorized' });
+    }
+
+    const isOwner = reminder.userId.toString() === req.user.id;
+    const isDependentOwner = user.dependents.some(dep => dep._id.toString() === reminder.userId.toString());
+
+    if (!isOwner && !isDependentOwner) {
+      return res.status(403).json({ success: false, error: 'Access denied.' });
+    }
+
+    await Reminder.findByIdAndDelete(reminderId);
     res.status(200).json({ success: true, message: "Schedule slot deleted successfully." });
   } catch (err) {
     console.error("Delete Reminder Error:", err);

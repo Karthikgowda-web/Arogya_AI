@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Pill, X, Clock, Sun, Moon, Coffee, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { useAppContext } from '../context/AppContext';
 
 const ScheduleModal = ({ isOpen, onClose }) => {
   const [schedule, setSchedule] = useState([]);
   const [loading, setLoading] = useState(true);
   const [takenDoses, setTakenDoses] = useState({}); // { 'medId-dose': true }
+  const { activeProfileContext } = useAppContext();
 
   useEffect(() => {
     if (isOpen) {
@@ -15,16 +17,40 @@ const ScheduleModal = ({ isOpen, onClose }) => {
       const saved = localStorage.getItem('takenDoses');
       if (saved) setTakenDoses(JSON.parse(saved));
     }
-  }, [isOpen]);
+  }, [isOpen, activeProfileContext]);
 
   const fetchSchedule = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/history`);
+      const storedUserStr = localStorage.getItem('aarogya_user');
+      const user = storedUserStr ? JSON.parse(storedUserStr) : null;
+      const userId = user ? (user._id || user.id) : null;
+
+      let url = `${API_BASE_URL}/history`;
+      if (activeProfileContext && userId && activeProfileContext._id !== userId) {
+        url += `?dependentId=${activeProfileContext._id}`;
+      }
+
+      const token = localStorage.getItem('aarogya_token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(url, { headers });
       const data = await response.json();
       
-      const allMeds = data.prescriptions.flatMap(p => 
-        p.medicines.map(m => ({ ...m, id: m.name + p._id, doctor: p.doctorName, date: p.createdAt }))
-      );
+      const prescriptions = data.prescriptions || [];
+      const allMeds = prescriptions.flatMap(p => {
+        const rawMeds = p.medications && p.medications.length > 0 
+          ? p.medications 
+          : p.medicines || [];
+        return rawMeds.map(m => ({ 
+          ...m, 
+          id: m.name + p._id, 
+          doctor: p.doctorName || p.doctorDetails || 'Unknown Doctor', 
+          date: p.createdAt 
+        }));
+      });
       
       setSchedule(allMeds);
     } catch (err) {

@@ -2,22 +2,44 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileText, X, Calendar, Stethoscope, Pill, ChevronRight, Activity } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { useAppContext } from '../context/AppContext';
 
 const HistoryModal = ({ isOpen, onClose, isInline }) => {
   const [history, setHistory] = useState({ encounters: [], prescriptions: [] });
   const [loading, setLoading] = useState(true);
+  const { activeProfileContext } = useAppContext();
 
   useEffect(() => {
     if (isOpen || isInline) {
       fetchHistory();
     }
-  }, [isOpen, isInline]);
+  }, [isOpen, isInline, activeProfileContext]);
 
   const fetchHistory = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/history`);
+      const storedUserStr = localStorage.getItem('aarogya_user');
+      const user = storedUserStr ? JSON.parse(storedUserStr) : null;
+      const userId = user ? (user._id || user.id) : null;
+
+      let url = `${API_BASE_URL}/history`;
+      if (activeProfileContext && userId && activeProfileContext._id !== userId) {
+        url += `?dependentId=${activeProfileContext._id}`;
+      }
+
+      const token = localStorage.getItem('aarogya_token');
+      const headers = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(url, { headers });
       const data = await response.json();
-      setHistory(data);
+      
+      // Safety checks for API response fields
+      setHistory({
+        encounters: data.encounters || [],
+        prescriptions: data.prescriptions || []
+      });
     } catch (err) {
       console.error(err);
     } finally {

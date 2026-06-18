@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const EncounterSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
   originalTranscript: {
     type: String,
     required: true

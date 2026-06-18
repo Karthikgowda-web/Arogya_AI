@@ -5,6 +5,7 @@ const fs = require('fs');
 const { Groq } = require('groq-sdk');
 const OpenAI = require('openai');
 const Encounter = require('../models/Encounter');
+const { protect } = require('../middleware/auth');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -32,14 +33,14 @@ let currentSessionText = "";
 
 // @route   POST /api/reset
 // @desc    Reset the conversation buffer
-router.post('/reset', (req, res) => {
+router.post('/reset', protect, (req, res) => {
   currentSessionText = "";
   res.json({ message: "Session reset successful" });
 });
 
 // @route   POST /api/analyze-text
 // @desc    Analyze text symptoms directly
-router.post('/analyze-text', async (req, res) => {
+router.post('/analyze-text', protect, async (req, res) => {
   const { text } = req.body;
   const userLanguage = req.headers['x-user-language'] || 'en';
   if (!text) return res.status(400).json({ error: 'No text provided' });
@@ -92,7 +93,7 @@ router.post('/analyze-text', async (req, res) => {
 
 // @route   POST /api/transcribe
 // @desc    Transcribe audio and analyze symptoms
-router.post('/transcribe', upload.single('audio'), async (req, res) => {
+router.post('/transcribe', protect, upload.single('audio'), async (req, res) => {
   console.log('Received transcription request...');
   const userLanguage = req.headers['x-user-language'] || 'en';
   try {
@@ -160,6 +161,7 @@ router.post('/transcribe', upload.single('audio'), async (req, res) => {
     if (!isFiller && analysis.diagnosis && !analysis.diagnosis.toLowerCase().includes("none")) {
       try {
         const newEncounter = new Encounter({
+          userId: req.user.id,
           originalTranscript: currentSessionText,
           detectedSymptoms: analysis.symptoms,
           aiSuggestion: `${analysis.diagnosis}\n\nMedications: ${analysis.medications}\n\nLifestyle: ${analysis.lifestyle}`,
@@ -243,10 +245,23 @@ router.post('/users/login', async (req, res) => {
 
 // @route   GET /api/history
 // @desc    Fetch recent medical history (Encounters & Prescriptions)
-router.get('/history', async (req, res) => {
+router.get('/history', protect, async (req, res) => {
   try {
-    const encounters = await Encounter.find().sort({ createdAt: -1 }).limit(5);
-    const prescriptions = await Prescription.find().sort({ createdAt: -1 }).limit(5);
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    let prescriptionIds = [];
+    if (req.query.dependentId) {
+      const dependent = user.dependents.id(req.query.dependentId);
+      prescriptionIds = dependent ? dependent.prescriptions : [];
+    } else {
+      prescriptionIds = user.prescriptions || [];
+    }
+
+    const encounters = await Encounter.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(5);
+    const prescriptions = await Prescription.find({ _id: { $in: prescriptionIds } }).sort({ createdAt: -1 }).limit(5);
 
     res.json({
       encounters,

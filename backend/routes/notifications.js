@@ -25,7 +25,15 @@ router.get('/', protect, async (req, res) => {
 
 router.put('/:id/read', protect, async (req, res) => {
   try {
-    const notification = await Notification.findByIdAndUpdate(req.params.id, { isRead: true }, { new: true });
+    const userId = req.user.id || req.user._id;
+    const notification = await Notification.findOneAndUpdate(
+      { _id: req.params.id, recipientId: userId },
+      { isRead: true },
+      { new: true }
+    );
+    if (!notification) {
+      return res.status(404).json({ error: 'Notification not found or access denied.' });
+    }
     res.json(notification);
   } catch (error) {
     res.status(500).json({ error: error.message });

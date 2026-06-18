@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const Prescription = require('../models/Prescription');
+const User = require('../models/User');
+const { protect } = require('../middleware/auth');
 
 // Helper to estimate doses per day from frequency string
 function getDosesPerDay(frequency) {
@@ -13,11 +15,23 @@ function getDosesPerDay(frequency) {
 }
 
 // GET /api/prescriptions/active
-router.get('/active', async (req, res) => {
+router.get('/active', protect, async (req, res) => {
   try {
-    // For this implementation, we pull the most recently created prescription holding medications
-    // In a full application, you'd pull all active prescriptions for the specific user.
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ success: false, error: "User not found" });
+    }
+
+    let prescriptionIds = [];
+    if (req.query.dependentId) {
+      const dependent = user.dependents.id(req.query.dependentId);
+      prescriptionIds = dependent ? dependent.prescriptions : [];
+    } else {
+      prescriptionIds = user.prescriptions || [];
+    }
+
     const latestPrescription = await Prescription.findOne({
+      _id: { $in: prescriptionIds },
       $or: [
         { "medications.0": { $exists: true } },
         { "medicines.0": { $exists: true } }

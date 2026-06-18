@@ -1,7 +1,11 @@
 const mongoose = require('mongoose');
 
 const HistorySchema = new mongoose.Schema({
-  userId: { type: String, default: 'default_user' },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
   logType: { 
     type: String, 
     enum: ['medication_taken', 'prescription_scanned'], 

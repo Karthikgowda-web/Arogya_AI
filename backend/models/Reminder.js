@@ -1,7 +1,11 @@
 const mongoose = require('mongoose');
 
 const ReminderSchema = new mongoose.Schema({
-  userId: { type: String, default: 'default_user' },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
   medicationName: { type: String, required: true },
   dosage: { type: String, default: 'As directed' },
   timeString: { type: String, required: true }, // e.g. "08:00 AM"

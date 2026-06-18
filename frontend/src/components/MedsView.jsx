@@ -3,16 +3,27 @@ import { motion } from 'framer-motion';
 import { Loader2, AlertCircle, Package } from 'lucide-react';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
+import { useAppContext } from '../context/AppContext';
 
 export default function MedsView() {
   const [meds, setMeds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { activeProfileContext } = useAppContext();
 
   useEffect(() => {
     const fetchActiveMeds = async () => {
       try {
-        const response = await axios.get(`${API_BASE_URL}/prescriptions/active`);
+        const storedUserStr = localStorage.getItem('aarogya_user');
+        const user = storedUserStr ? JSON.parse(storedUserStr) : null;
+        const userId = user ? (user._id || user.id) : null;
+
+        let url = `${API_BASE_URL}/prescriptions/active`;
+        if (activeProfileContext && userId && activeProfileContext._id !== userId) {
+          url += `?dependentId=${activeProfileContext._id}`;
+        }
+
+        const response = await axios.get(url);
         if (response.data.success) {
           setMeds(response.data.data);
         } else {
@@ -27,7 +38,7 @@ export default function MedsView() {
     };
 
     fetchActiveMeds();
-  }, []);
+  }, [activeProfileContext]);
 
   return (
     <motion.div 
