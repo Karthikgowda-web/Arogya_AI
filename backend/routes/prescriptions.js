@@ -1,0 +1,74 @@
+const express = require('express');
+const router = express.Router();
+const Prescription = require('../models/Prescription');
+
+// Helper to estimate doses per day from frequency string
+function getDosesPerDay(frequency) {
+  if (!frequency) return 1;
+  const lower = frequency.toLowerCase();
+  if (lower.includes('twice') || lower.includes('two') || lower.includes('b.i.d') || lower.includes('bid')) return 2;
+  if (lower.includes('thrice') || lower.includes('three') || lower.includes('t.i.d') || lower.includes('tid')) return 3;
+  if (lower.includes('four') || lower.includes('q.i.d') || lower.includes('qid')) return 4;
+  return 1; // Default fallback daily
+}
+
+// GET /api/prescriptions/active
+router.get('/active', async (req, res) => {
+  try {
+    // For this implementation, we pull the most recently created prescription holding medications
+    // In a full application, you'd pull all active prescriptions for the specific user.
+    const latestPrescription = await Prescription.findOne({
+      $or: [
+        { "medications.0": { $exists: true } },
+        { "medicines.0": { $exists: true } }
+      ]
+    }).sort({ createdAt: -1 });
+
+    if (!latestPrescription) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const rawMeds = latestPrescription.medications && latestPrescription.medications.length > 0 
+      ? latestPrescription.medications 
+      : latestPrescription.medicines || [];
+
+    const mappedMeds = rawMeds.map((med, index) => {
+      // Robust duration parsing (e.g. "5 Days" -> 5)
+      const durationStr = med.duration || "5";
+      const durationMatch = durationStr.match(/\d+/);
+      const totalDays = durationMatch ? parseInt(durationMatch[0], 10) : 5;
+
+      const createdDate = new Date(latestPrescription.createdAt);
+      const now = new Date();
+      const diffTime = Math.abs(now - createdDate);
+      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+      
+      const daysRemaining = Math.max(0, totalDays - diffDays);
+      const progressPercent = totalDays > 0 ? ((totalDays - daysRemaining) / totalDays) * 100 : 0;
+
+      // Inventory capacity calculation
+      const dosesPerDay = getDosesPerDay(med.frequency);
+      const inventoryCount = daysRemaining * dosesPerDay;
+
+      return {
+        id: `med-${index}-${Date.now()}`,
+        name: med.name || "Unknown Medication",
+        frequency: med.frequency || "As directed",
+        instruction: med.instruction || med.dosage || "Follow doctor's advice",
+        durationText: durationStr,
+        totalDays,
+        daysRemaining,
+        progressPercent,
+        inventoryCount
+      };
+    });
+
+    res.status(200).json({ success: true, data: mappedMeds });
+
+  } catch (err) {
+    console.error("Fetch Active Prescriptions Error:", err);
+    res.status(500).json({ success: false, error: "Failed to fetch active medications." });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg-app: var(--c-bg-app);
+  --color-bg-card: var(--c-bg-card);
+  --color-bg-header: var(--c-bg-header);
+  --color-primary: var(--c-primary);
+  --color-primary-mid: var(--c-primary-mid);
+  --color-primary-light: var(--c-primary-light);
+  --color-primary-pale: var(--c-primary-pale);
+  --color-border-card: var(--c-border-card);
+  --color-border-soft: var(--c-border-soft);
+  --color-text-primary: var(--c-text-primary);
+  --color-text-muted: var(--c-text-muted);
+  --color-text-faint: var(--c-text-faint);
+  --color-violet-pale: var(--c-violet-pale);
+  --color-violet-dark: var(--c-violet-dark);
+  --color-amber-pale: var(--c-amber-pale);
+  --color-amber-dark: var(--c-amber-dark);
+  --color-blue-pale: var(--c-blue-pale);
+  --color-blue-dark: var(--c-blue-dark);
+  --color-success-pill: var(--c-success-pill);
+  --color-warning-pill: var(--c-warning-pill);
+  --color-info-pill: var(--c-info-pill);
+  
+  --font-sans: 'Inter', sans-serif;
+}
+
+:root {
+  --c-bg-app: #F7FAF8;
+  --c-bg-card: #FFFFFF;
+  --c-bg-header: #063D28;
+  --c-primary: #0F6E56;
+  --c-primary-mid: #1D9E75;
+  --c-primary-light: #5DCAA5;
+  --c-primary-pale: #E1F5EE;
+  --c-border-card: #E2EDE7;
+  --c-border-soft: #D4ECE1;
+  --c-text-primary: #18181B;
+  --c-text-muted: #6B7280;
+  --c-text-faint: #B0BAC5;
+  --c-violet-pale: #EEEDFE;
+  --c-violet-dark: #534AB7;
+  --c-amber-pale: #FAEEDA;
+  --c-amber-dark: #633806;
+  --c-blue-pale: #E6F1FB;
+  --c-blue-dark: #0C447C;
+  --c-success-pill: #E1F5EE;
+  --c-success-pill-text: #085041;
+  --c-warning-pill: #FAEEDA;
+  --c-warning-pill-text: #633806;
+  --c-info-pill: #E6F1FB;
+  --c-info-pill-text: #0C447C;
+
+  background-color: var(--c-bg-app);
+  color: var(--c-text-primary);
+  font-family: 'Inter', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background-color: var(--c-bg-app);
+  color: var(--c-text-primary);
+  min-height: 100vh;
+}
+
+/* Hide scrollbars for cleaner mobile experience */
+::-webkit-scrollbar {
+  display: none;
+}
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Base utility overrides: FLAT, NO SHADOWS, NO BLURS */
+.card {
+  background-color: var(--c-bg-card);
+  border: 1px solid var(--c-border-card);
+  border-radius: 14px;
+  padding: 13px 12px;
+}
+
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  position: relative;
+  background-color: var(--c-bg-app);
+  overflow: hidden;
+}
+
+.content-area {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: calc(80px + 16px + env(safe-area-inset-bottom, 16px));
+}
+
+.bottom-nav {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 64px;
+  background: var(--c-bg-card);
+  border-top: 1px solid var(--c-border-card);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 50;
+}
+
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--c-text-faint);
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 6px 10px;
+  position: relative;
+}
+
+.nav-item.active {
+  color: var(--c-bg-header);
+}
+.nav-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0px;
+  width: 4px;
+  height: 4px;
+  background-color: var(--c-primary-mid);
+  border-radius: 50%;
+}
+
+.btn-primary {
+  background-color: var(--c-primary);
+  color: #FFFFFF;
+  border-radius: 8px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  padding: 0 16px;
+  border: none;
+  cursor: pointer;
+}
+
+.medical-disclaimer {
+  font-size: 10px;
+  color: var(--c-text-muted);
+  text-align: center;
+  padding: 16px;
+}

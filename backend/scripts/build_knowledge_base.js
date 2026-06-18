@@ -1,0 +1,57 @@
+const fs = require('fs');
+const path = require('path');
+const pdfParse = require('pdf-parse');
+
+const DATA_DIR = path.join(__dirname, '../data');
+const KB_PATH = path.join(DATA_DIR, 'knowledge_base.json');
+
+// Simple text chunker
+function chunkText(text, chunkSize = 1000, overlap = 200) {
+  const chunks = [];
+  let i = 0;
+  while (i < text.length) {
+    let end = i + chunkSize;
+    if (end > text.length) end = text.length;
+    chunks.push(text.slice(i, end));
+    i += chunkSize - overlap;
+  }
+  return chunks;
+}
+
+async function buildKnowledgeBase() {
+  const files = fs.readdirSync(DATA_DIR).filter(f => f.endsWith('.pdf'));
+  let allChunks = [];
+
+  for (const file of files) {
+    console.log(`Processing ${file}...`);
+    const filePath = path.join(DATA_DIR, file);
+    const dataBuffer = fs.readFileSync(filePath);
+    
+    let pdfData;
+    try {
+      pdfData = await pdfParse(dataBuffer);
+    } catch (err) {
+      console.error(`Failed to parse ${file}:`, err);
+      continue;
+    }
+    
+    const cleanText = pdfData.text.replace(/\s+/g, ' ').trim();
+    const chunks = chunkText(cleanText, 1000, 200);
+    console.log(`- Created ${chunks.length} chunks.`);
+
+    for (let i = 0; i < chunks.length; i++) {
+      allChunks.push({
+        id: `${file}_${i}`,
+        source: file,
+        text: chunks[i]
+      });
+    }
+    console.log(`- Completed ${file}.`);
+  }
+
+  console.log(`Saving ${allChunks.length} chunks to ${KB_PATH}...`);
+  fs.writeFileSync(KB_PATH, JSON.stringify(allChunks, null, 2));
+  console.log("Knowledge Base built successfully!");
+}
+
+buildKnowledgeBase().catch(console.error);
