@@ -4,6 +4,7 @@ import { WifiOff, AlertCircle, Search, X, Loader2, Clock, Globe, ChevronDown, Lo
 import { IconHome, IconCamera, IconFileDescription, IconPill, IconUser, IconMicrophone } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
+import { API_BASE_URL } from './config';
 import Home from './components/Home';
 import MedicationReminderCard from './components/MedicationReminderCard';
 import ScanUploadZone from './components/ScanUploadZone';
@@ -169,7 +170,7 @@ const HistoryView = () => {
   useEffect(() => {
     const fetchHistory = async () => {
       try {
-        const response = await axios.get('http://localhost:5002/api/prescriptions');
+        const response = await axios.get(`${API_BASE_URL}/prescriptions`);
         // Handle possible nested data or direct array depending on API format
         const data = response.data.success ? response.data.data : response.data;
         setHistoryData(Array.isArray(data) ? data : []);
@@ -187,7 +188,7 @@ const HistoryView = () => {
   const handleExpandRecord = async (id) => {
     setRecordLoading(true);
     try {
-      const response = await axios.get(`http://localhost:5002/api/prescriptions/${id}`);
+      const response = await axios.get(`${API_BASE_URL}/prescriptions/${id}`);
       const data = response.data.success ? response.data.data : response.data;
       setActiveRecord(data);
     } catch (err) {
@@ -380,7 +381,7 @@ function App() {
     try {
       const isDependent = activeProfileContext && authUser && activeProfileContext._id !== (authUser._id || authUser.id);
       const dependentQuery = isDependent ? `?dependentId=${activeProfileContext._id}` : '';
-      const response = await axios.get(`http://localhost:5002/api/reminders/today${dependentQuery}`);
+      const response = await axios.get(`${API_BASE_URL}/reminders/today${dependentQuery}`);
       const data = response.data.success ? response.data.data : [];
       
       // The backend route already sorts them chronologically and formats to our structure.
@@ -401,7 +402,7 @@ function App() {
     ));
     // Persist to backend — this also writes a real-time history log entry
     try {
-      await axios.post('http://localhost:5002/api/reminders/check', {
+      await axios.post(`${API_BASE_URL}/reminders/check`, {
         reminderId: id,
         userId: 'default_user'
       });
@@ -455,7 +456,7 @@ function App() {
 
     try {
       // Sending request to the correct backend port (5002) with explicit headers
-      const response = await axios.post('http://localhost:5002/api/ocr', formData, {
+      const response = await axios.post(`${API_BASE_URL}/ocr`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
@@ -477,7 +478,7 @@ function App() {
     
     setIsScheduling(true);
     try {
-      await axios.post('http://localhost:5002/api/reminders/bulk-schedule', {
+      await axios.post(`${API_BASE_URL}/reminders/bulk-schedule`, {
         prescriptionDate: new Date().toISOString().split('T')[0],
         medications: scanResult.medications
       });

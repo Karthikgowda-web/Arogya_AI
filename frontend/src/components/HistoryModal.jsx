@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileText, X, Calendar, Stethoscope, Pill, ChevronRight, Activity } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const HistoryModal = ({ isOpen, onClose, isInline }) => {
   const [history, setHistory] = useState({ encounters: [], prescriptions: [] });
@@ -14,7 +15,7 @@ const HistoryModal = ({ isOpen, onClose, isInline }) => {
 
   const fetchHistory = async () => {
     try {
-      const response = await fetch('http://localhost:5002/api/history');
+      const response = await fetch(`${API_BASE_URL}/history`);
       const data = await response.json();
       setHistory(data);
     } catch (err) {

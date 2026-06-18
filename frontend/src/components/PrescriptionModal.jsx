@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Camera, X, Loader2, Upload, FileCheck, Pill, Stethoscope, ClipboardList, ShieldAlert, Globe } from 'lucide-react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 // Helper to bold medication names automatically in a summary text
 const highlightMedications = (text, medications) => {
@@ -61,7 +62,7 @@ const PrescriptionModal = ({ isOpen, onClose, isInline }) => {
     formData.append('image', file);
 
     try {
-      const response = await axios.post('http://localhost:5002/api/ocr', formData, {
+      const response = await axios.post(`${API_BASE_URL}/ocr`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }
@@ -80,7 +81,7 @@ const PrescriptionModal = ({ isOpen, onClose, isInline }) => {
       const medications = responseData.medications || responseData.medicines || [];
       const drugNames = medications.map(m => m.name).filter(Boolean);
       if (drugNames.length > 1) {
-        axios.post('http://localhost:5002/api/interactions', { drugs: drugNames })
+        axios.post(`${API_BASE_URL}/interactions`, { drugs: drugNames })
           .then(res => {
             if (res.data && res.data.alerts) {
               setInteractionAlerts(res.data.alerts);
@@ -127,7 +128,7 @@ const PrescriptionModal = ({ isOpen, onClose, isInline }) => {
         targetLanguage: lang,
       };
       console.log('Sending full translation payload to backend:', payload);
-      const response = await axios.post('http://localhost:5002/api/translate-all', payload);
+      const response = await axios.post(`${API_BASE_URL}/translate-all`, payload);
       console.log('Received full translation response from backend:', response.data);
       // The endpoint returns the same structure with translated strings
       setTranslatedData(response.data);

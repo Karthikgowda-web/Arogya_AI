@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
 import { Send, User, Bot, Loader2, BookOpen } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { API_BASE_URL } from '../config';
 
 export default function AskArogyaChat() {
   const [messages, setMessages] = useState([
@@ -29,7 +30,7 @@ export default function AskArogyaChat() {
       // Map history excluding the very first system greeting and removing UI-only keys
       const history = messages.slice(1).map(m => ({ role: m.role === 'system' ? 'assistant' : m.role, content: m.content }));
       
-      const response = await axios.post('http://localhost:5002/api/chat/ask-arogya', {
+      const response = await axios.post(`${API_BASE_URL}/chat/ask-arogya`, {
         message: userMessage.content,
         activePrescriptions: "None currently active", // Added prescription context placeholder
         history

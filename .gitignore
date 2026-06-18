@@ -1,10 +1,12 @@
 # Dependency directories
 node_modules/
-frontend/node_modules/
 backend/node_modules/
+frontend/node_modules/
 
 # Environment local secrets
 .env
+backend/.env
+frontend/.env
 **/.env
 .env.local
 .env.development
@@ -19,14 +21,8 @@ build/
 logs
 *.log
 
+# Media & Uploads
 backend/uploads/
-
-frontend/node_modules/
-
-backend/node_modules/
-
-backend/uploads/
-
-frontend/node_modules/
-
-backend/node_modules/
+*.webm
+*.png
+*.jpg

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Pill, X, Clock, Sun, Moon, Coffee, AlertCircle, CheckCircle2, Circle } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 const ScheduleModal = ({ isOpen, onClose }) => {
   const [schedule, setSchedule] = useState([]);
@@ -18,7 +19,7 @@ const ScheduleModal = ({ isOpen, onClose }) => {
 
   const fetchSchedule = async () => {
     try {
-      const response = await fetch('http://localhost:5002/api/history');
+      const response = await fetch(`${API_BASE_URL}/history`);
       const data = await response.json();
       
       const allMeds = data.prescriptions.flatMap(p => 

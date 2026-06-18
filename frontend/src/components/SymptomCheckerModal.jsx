@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { ShieldAlert, Activity, CheckCircle, AlertCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_BASE_URL } from '../config';
 
 export default function SymptomCheckerModal({ isOpen, onClose }) {
   const [symptomText, setSymptomText] = useState('');
@@ -19,7 +20,7 @@ export default function SymptomCheckerModal({ isOpen, onClose }) {
     setResult(null);
 
     try {
-      const response = await axios.post('http://localhost:5002/api/symptoms/analyze-text', {
+      const response = await axios.post(`${API_BASE_URL}/symptoms/analyze-text`, {
         symptomText: symptomText.trim(),
         category: "prescription_qa"
       });

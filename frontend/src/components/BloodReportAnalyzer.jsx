@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { UploadCloud, FileText, Loader2, AlertCircle, Activity, CheckCircle, AlertTriangle, ShieldAlert } from 'lucide-react';
 import axios from 'axios';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../config';
 
 export default function BloodReportAnalyzer() {
   const { i18n } = useTranslation();
@@ -29,7 +30,7 @@ export default function BloodReportAnalyzer() {
 
     try {
       const currentLang = i18n.language || 'en';
-      const response = await axios.post('http://localhost:5002/api/blood-report/analyze', formData, {
+      const response = await axios.post(`${API_BASE_URL}/blood-report/analyze`, formData, {
         headers: { 
           'Content-Type': 'multipart/form-data',
           'Accept-Language': currentLang

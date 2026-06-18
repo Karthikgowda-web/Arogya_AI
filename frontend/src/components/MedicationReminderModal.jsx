@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { Bell, X, Smartphone, MessageSquare, Clock, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_BASE_URL } from '../config';
 
 export default function MedicationReminderModal({ isOpen, onClose, activeMedication }) {
   const [isPushEnabled, setIsPushEnabled] = useState(true);
@@ -24,7 +25,7 @@ export default function MedicationReminderModal({ isOpen, onClose, activeMedicat
     setResult(null);
 
     try {
-      const response = await axios.post('http://localhost:5002/api/reminders/activate', {
+      const response = await axios.post(`${API_BASE_URL}/reminders/activate`, {
         medicationName: activeMedication.name,
         time: activeMedication.time,
         channels: { push: isPushEnabled, sms: isSmsEnabled },

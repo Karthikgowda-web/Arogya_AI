@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, X, Loader2, Play, Square, MessageSquareHeart, Stethoscope, ClipboardCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { API_BASE_URL } from '../config';
 
 const SymptomModal = ({ isOpen, onClose }) => {
   const { t, i18n } = useTranslation();
@@ -21,7 +22,7 @@ const SymptomModal = ({ isOpen, onClose }) => {
     if (!textInput.trim()) return;
     setStatus('processing');
     try {
-      const response = await fetch('http://localhost:5002/api/analyze-text', {
+      const response = await fetch(`${API_BASE_URL}/analyze-text`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -119,7 +120,7 @@ const SymptomModal = ({ isOpen, onClose }) => {
     formData.append('audio', blob, 'recording.webm');
 
     try {
-      const response = await fetch('http://localhost:5002/api/transcribe', {
+      const response = await fetch(`${API_BASE_URL}/transcribe`, {
         method: 'POST',
         headers: {
           'Accept-Language': i18n.language,
@@ -173,7 +174,7 @@ const SymptomModal = ({ isOpen, onClose }) => {
 
   const resetSession = async () => {
     try {
-      await fetch('http://localhost:5002/api/reset', { method: 'POST' });
+      await fetch(`${API_BASE_URL}/reset`, { method: 'POST' });
       setStatus('idle');
       setResult(null);
       setIsRecording(false);

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, AlertCircle, CheckCircle2, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 function formatTimestamp(ts) {
   const date = new Date(ts);
@@ -26,7 +27,7 @@ export default function ActivityHistoryView() {
   useEffect(() => {
     const fetchHistory = async () => {
       try {
-        const response = await axios.get('http://localhost:5002/api/activity/log');
+        const response = await axios.get(`${API_BASE_URL}/activity/log`);
         if (response.data.success) {
           setRecords(response.data.data);
         } else {
@@ -63,8 +64,8 @@ export default function ActivityHistoryView() {
           <button
             onClick={async () => {
               try {
-                await axios.delete('http://localhost:5002/api/activity/purge-empty');
-                const response = await axios.get('http://localhost:5002/api/activity/log');
+                await axios.delete(`${API_BASE_URL}/activity/purge-empty`);
+                const response = await axios.get(`${API_BASE_URL}/activity/log`);
                 if (response.data.success) setRecords(response.data.data);
               } catch (err) {
                 console.error('Purge failed:', err);

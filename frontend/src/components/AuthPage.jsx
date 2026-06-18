@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2, Heart, Shield, Phone } from 'lucide-react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
-const API_BASE = 'http://localhost:5002/api/auth';
+const API_BASE = `${API_BASE_URL}/auth`;
 
 // -----------------------------------------------------------
 // Input Field Component
@@ -126,8 +127,8 @@ export default function AuthPage({ onAuthSuccess }) {
     try {
       // Dynamic route target determination based on active tab state
       const endpointUrl = isSignUpMode 
-        ? 'http://localhost:5002/api/auth/register' 
-        : 'http://localhost:5002/api/auth/login';
+        ? `${API_BASE_URL}/auth/register` 
+        : `${API_BASE_URL}/auth/login`;
 
       const payload = isSignUpMode
         ? {

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Loader2, AlertCircle, Package } from 'lucide-react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 export default function MedsView() {
   const [meds, setMeds] = useState([]);
@@ -11,7 +12,7 @@ export default function MedsView() {
   useEffect(() => {
     const fetchActiveMeds = async () => {
       try {
-        const response = await axios.get('http://localhost:5002/api/prescriptions/active');
+        const response = await axios.get(`${API_BASE_URL}/prescriptions/active`);
         if (response.data.success) {
           setMeds(response.data.data);
         } else {

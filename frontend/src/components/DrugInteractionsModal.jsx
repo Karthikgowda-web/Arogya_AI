@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { ShieldAlert, X, Activity, AlertTriangle, CheckCircle, Shield } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { API_BASE_URL } from '../config';
 
 export default function DrugInteractionsModal({ isOpen, onClose, medications = [] }) {
   const [loading, setLoading] = useState(false);
@@ -24,7 +25,7 @@ export default function DrugInteractionsModal({ isOpen, onClose, medications = [
       // Map to strings if they are objects
       const activeMedsListArray = medications.map(m => typeof m === 'string' ? m : m.name);
       
-      const response = await axios.post('http://localhost:5002/api/interactions/check', {
+      const response = await axios.post(`${API_BASE_URL}/interactions/check`, {
         medications: activeMedsListArray
       });
 

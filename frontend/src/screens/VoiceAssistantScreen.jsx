@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { IconMicrophone } from '@tabler/icons-react';
+import { API_BASE_URL } from '../config';
 
 export default function VoiceAssistantScreen({ userId }) {
   const [isListening, setIsListening] = useState(false);
@@ -32,7 +33,7 @@ export default function VoiceAssistantScreen({ userId }) {
 
         try {
           // Forward raw audio transcript to our context-aware Gemini API route
-          const res = await axios.post('http://localhost:5002/api/voice/chat', { 
+          const res = await axios.post(`${API_BASE_URL}/voice/chat`, { 
             profileId: userId, 
             message: speechToTextResult 
           });

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 const NativeVoiceAgent = ({ profileContextId }) => {
   const [sessionStatus, setSessionStatus] = useState('disconnected'); // disconnected, active, processing
@@ -75,7 +76,7 @@ const NativeVoiceAgent = ({ profileContextId }) => {
 
         try {
           // Send to the Gemini Voice API route on the explicit Express backend port
-          const response = await axios.post('http://localhost:5002/api/voice/chat', { 
+          const response = await axios.post(`${API_BASE_URL}/voice/chat`, { 
             message: currentTranscript, 
             profileId: profileContextId 
           });

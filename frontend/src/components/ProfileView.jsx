@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 import { useTranslation } from 'react-i18next';
 import {
   Loader2, Globe, ChevronRight, ChevronDown,
@@ -101,7 +102,7 @@ export default function ProfileView() {
   // ── Data Fetches ────────────────────────────────────────────────────────────
   useEffect(() => {
     // 1. User profile
-    axios.get('http://localhost:5002/api/user/profile')
+    axios.get(`${API_BASE_URL}/user/profile`)
       .then(res => {
         const d = res.data;
         if (d) {
@@ -123,7 +124,7 @@ export default function ProfileView() {
       .finally(() => setLoading(false));
 
     // 2. Live stats from MongoDB countDocuments
-    axios.get('http://localhost:5002/api/user/stats')
+    axios.get(`${API_BASE_URL}/user/stats`)
       .then(res => {
         if (res.data?.success) {
           const d = res.data.data;
@@ -133,7 +134,7 @@ export default function ProfileView() {
       .catch(() => {});
 
     // 3. Adherence: derived from today's reminders (taken / total)
-    axios.get('http://localhost:5002/api/reminders/today')
+    axios.get(`${API_BASE_URL}/reminders/today`)
       .then(res => {
         const meds = res.data?.success ? res.data.data : res.data;
         if (Array.isArray(meds) && meds.length > 0) {
@@ -159,7 +160,7 @@ export default function ProfileView() {
       };
       setProfileData(prev => ({ ...prev, healthPassport: updatedPassport }));
       setIsEditingGrid(false);
-      await axios.patch('http://localhost:5002/api/user/profile/update', { healthPassport: updatedPassport });
+      await axios.patch(`${API_BASE_URL}/user/profile/update`, { healthPassport: updatedPassport });
     } catch (err) {
       console.error('Save vitals failed:', err);
     } finally {
@@ -171,7 +172,7 @@ export default function ProfileView() {
     setSavingAllergy(true);
     try {
       const updated = { ...profileData.healthPassport, allergies: allergyInput };
-      await axios.patch('http://localhost:5002/api/user/profile/update', { healthPassport: updated });
+      await axios.patch(`${API_BASE_URL}/user/profile/update`, { healthPassport: updated });
       setProfileData(prev => ({ ...prev, healthPassport: updated }));
       // Push to localStorage so App.jsx scan allergy-checker picks it up instantly
       localStorage.setItem('aarogya_allergies', allergyInput);
@@ -443,7 +444,7 @@ export default function ProfileView() {
                       onClick={async () => {
                         i18n.changeLanguage(lang.code);
                         setProfileData(prev => ({ ...prev, preferences: { ...prev.preferences, language: lang.code } }));
-                        try { await axios.patch('http://localhost:5002/api/user/profile/update', { 'preferences.language': lang.code }); } catch {}
+                        try { await axios.patch(`${API_BASE_URL}/user/profile/update`, { 'preferences.language': lang.code }); } catch {}
                         setIsLangMenuOpen(false);
                       }}
                       className={`w-full text-left px-4 py-2.5 text-[14px] flex items-center justify-between transition-colors

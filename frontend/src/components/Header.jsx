@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAppContext } from '../context/AppContext';
 import axios from 'axios';
 import { io } from 'socket.io-client';
+import { API_BASE_URL, SOCKET_URL } from '../config';
 
 const Header = ({ userName = "Kusum" }) => {
   const { t, i18n } = useTranslation();
@@ -21,7 +22,7 @@ const Header = ({ userName = "Kusum" }) => {
         const token = localStorage.getItem('aarogya_token');
         if (!token) return;
         
-        let url = 'http://localhost:5002/api/notifications';
+        let url = `${API_BASE_URL}/notifications`;
         if (activeProfileContext && activeProfileContext._id) {
            url += `?profileId=${activeProfileContext._id}`;
         }
@@ -34,7 +35,7 @@ const Header = ({ userName = "Kusum" }) => {
     };
     fetchNotifications();
 
-    const socket = io('http://localhost:5002');
+    const socket = io(SOCKET_URL);
     socket.on('new_notification', (notif) => {
         // Simple prepend
         setNotifications(prev => [notif, ...prev]);
