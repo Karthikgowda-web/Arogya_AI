@@ -15,10 +15,9 @@ import {
   IconLanguage,
   IconChevronDown
 } from '@tabler/icons-react';
-import axios from 'axios';
+import api from '../api';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../context/AppContext';
-import { API_BASE_URL } from '../config';
 
 const HealthScoreRing = ({ score = 78 }) => {
   const { t } = useTranslation();
@@ -98,11 +97,9 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
     setIsAddingDependent(true);
     try {
       const token = localStorage.getItem('aarogya_token');
-      const response = await axios.post(`${API_BASE_URL}/user/dependents`, {
+      const response = await api.post('/user/dependents', {
         userId: user?._id || user?.id,
         ...newDependentForm
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       });
       if (response.data.success) {
         if (user) {
@@ -138,7 +135,7 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
 
   const fetchTodaySchedule = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/reminders/today`);
+      const response = await api.get('/reminders/today');
       const data = response.data.success ? response.data.data : [];
       setMedications(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -230,7 +227,7 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
       }
 
       try {
-        const response = await axios.patch(`${API_BASE_URL}/reminders/${medicationId}/status`, {
+        const response = await api.patch(`/reminders/${medicationId}/status`, {
           status: 'Taken'
         });
         if (response.status === 200) {

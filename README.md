@@ -1,122 +1,128 @@
-# Arogya AI - Smart Mobile Health Companion
+# 🩺 Aarogya AI (Dr. Aarogya) — Smart Medical Assistant
 
-Arogya AI is a production-ready, full-stack (MERN) clinical assistant application designed to empower patients with automated medication tracking, real-time reminders, AI-driven prescription parsing, and multilingual accessibility. Built using Node.js, React, MongoDB, and Tailwind CSS, this platform showcases high-performance clinical utility with a clean, responsive interface.
-
----
-
-## 🌟 Core Features
-
-### 🌐 1. Multilingual Architecture
-- **Global Localization**: Features a language picker in the UI supporting **English**, **Kannada (ಕನ್ನಡ)**, and **Hindi (हिंदी)**.
-- **Model-Mapped Preferences**: User language selection updates are synchronized directly to user models in MongoDB, persisting preferences across login sessions.
-
-### 🛡️ 2. Dynamic Clinical Features
-- **Allergy Check & OCR Scan**: Parses scanned medical prescription documents and correlates extracted compounds against stored user allergies, instantly raising high-visibility warnings/alerts if conflict vectors exist.
-- **Medication Adherence Ring**: Dynamically computes active dosage compliance metrics (e.g. 86% tracking rates) evaluated from real database states.
-- **Real-Time Health Activity Analytics**: Uses database aggregation pipelines tracking active streak metrics, historical medication count logs, and scan counts.
-- **jsPDF Health Summary Export**: Compiles dynamic PDF reports locally from native browser states containing active medication plans, medical history, and clinical statistics.
-
-### ⏰ 3. Automated Communication Layer
-- **background cron Worker**: A dedicated background cron routine running every minute (`* * * * *`) scans active schedules for due dosages.
-- **Twilio SMS Alerts**: Dispatches SMS notification alerts to registered mobile phone numbers immediately when medications are due.
-- **WebSockets / Socket.IO Integration**: Emits real-time push alerts to active client interfaces instantly.
-
-### 🎙️ 4. Ask Arogya — Immersive Multi-Voice Assistant Feature
-- **Immersive Interface**: Features a full-screen immersive interface equipped with real-time reactive waveform animations.
-- **Multilingual Processing**: Dynamic Unicode script analysis for zero-toggle multilingual processing (supporting English, Kannada, and Hindi).
-- **Context Mapping**: Seamless database context mapping for prescription timeline lookups.
-- **Technical Stack**: Client-side integration of `window.speechSynthesis`, `window.webkitSpeechRecognition`, Framer Motion transitions, and backend LLM routing mechanisms.
+Aarogya AI is a state-of-the-art web application designed to act as a personal medical assistant and smart caregiving portal. It leverages advanced Large Language Models (LLMs) and Speech-to-Text/Vision AI to transcribe symptoms, parse handwritten doctor prescriptions, identify drug allergies, schedule medications, and manage family dependent profiles in a secure, isolated manner.
 
 ---
 
-## 📂 Project Architecture
+## 🚀 Key Features (What is Built)
 
-```
-Aarogya_AI/
-├── backend/
-│   ├── config/             # Database connection & configurations
-│   ├── controllers/        # Express request controller endpoints
-│   ├── models/             # Mongoose schemas (User, Medication, Reminder, History, etc.)
-│   ├── routes/             # Express routing configurations
-│   ├── services/           # Notification & knowledge base utility layers
-│   ├── workers/            # node-cron background task scheduler
-│   └── server.js           # Server application configuration
-├── frontend/
-│   ├── public/             # Static public assets (icons, manifest)
-│   ├── src/
-│   │   ├── components/     # Reusable React UI layouts & pages (Auth, Dashboard)
-│   │   ├── i18n.js         # Multilingual configuration setup
-│   │   └── App.jsx         # Client routing & main viewport layout
-├── .gitignore              # Git ignore rules configuration
-└── server.js               # Root entrypoint config loader
-```
+### 🎙️ 1. Voice-Activated Symptom checker
+* Patients can describe their symptoms verbally (e.g. in English, Hindi, Kannada, etc.).
+* **Audio Transcription**: Powered by Groq's **Whisper-large-v3** model.
+* **Clinical Diagnosis**: Transcripts are analyzed by a virtual Senior Medical Consultant (**Llama 3.3-70b-versatile**) to extract diagnosis, symptoms, suggested OTC medicines, and lifestyle advice in structured JSON format.
+* **Auto-Logging**: Valid encounters are automatically logged into the patient's medical history.
 
----
+### 📷 2. AI OCR Prescription Scanner
+* Users upload images of handwritten doctor prescriptions.
+* **Handwriting Decryption**: Processes images through Groq Vision (**Llama 4 Scout**) to extract doctor details, diagnosis, and medications (name, frequency, dosage, instruction).
+* **Drug Allergy Cross-Checking**: The backend matches newly scanned medications against the patient's active allergies (stored in their Health Passport) and issues critical socket-based real-time warnings.
 
-## ⚙️ Setup & Installation Instructions
+### 📅 3. Smart Medicine Cabinet & Scheduler
+* Extracted prescriptions are automatically translated into scheduled dosing times (e.g. morning, afternoon, night).
+* Users track daily doses on an interactive, dynamic checklist with automated progress metrics.
+* **Active Medicine Cabinet**: Displays remaining supply, progress percentages, and active count.
 
-### Prerequisites
-- Node.js installed locally.
-- MongoDB instance (local or Atlas cluster) connection string.
-- Twilio API Credentials.
+### 👥 4. Caregiver Dashboard (Dependent Profiles)
+* Primary users can add and manage family dependents (e.g., Father, Mother, Children).
+* Dashboard contexts can be toggled in real time to display isolated prescription history, medicine cabinets, and checklists for selected dependents, allowing caregivers to manage health schedules remotely.
+
+### 💬 5. "Ask Aarogya" AI Assistant
+* A chat workspace for health-related queries, powered by deep medical understanding guidelines to guide users safely.
 
 ---
 
-### Step 1: Clone and Configure Environment
+## 🛠️ Technology Stack
 
-Create a `.env` file in the project's root folder using the structure below:
+| Layer | Technology | Purpose |
+|---|---|---|
+| **Frontend** | React, Vite | Core view layer and fast build runner. |
+| | Framer Motion | Smooth, premium transitions and micro-animations. |
+| | TailwindCSS / Vanilla CSS | Styling and harmonious color palette. |
+| | Axios | Centralized API communication with Bearer authorization. |
+| **Backend** | Node.js, Express | REST API server framework. |
+| | MongoDB, Mongoose | NoSQL database tracking users, dependents, history, reminders, and notifications. |
+| | Socket.io | Real-time notification updates (e.g., critical allergy warning pops). |
+| **AI Layer** | Groq Cloud API | Speech transcription (Whisper-v3) & LLM reasoning (Llama 3.3/Llama 4). |
 
-```env
-PORT=5000
-MONGO_URI=mongodb+srv://your_username:your_password@cluster.mongodb.net/arogya_db
-JWT_SECRET=your_super_secure_jwt_random_secret_key
-TWILIO_ACCOUNT_SID=your_twilio_sid_token
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_PHONE_NUMBER=your_assigned_twilio_phone_number
+---
 
-# AI Service Keys (Optional)
-GROQ_API_KEY=your_groq_api_key
-OPENAI_API_KEY=your_openai_api_key
-GEMINI_API_KEY=your_gemini_api_key
+## ⚙️ Architecture & Workflow
+
+Here is how information flows securely through Aarogya AI:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Caregiver / Patient
+    participant FE as Frontend (React/Vite)
+    participant BE as Backend (Express Server)
+    participant DB as MongoDB Database
+    participant AI as Groq Cloud API
+
+    User->>FE: Scans/Uploads Prescription
+    FE->>BE: POST /api/ocr (includes Bearer Token + dependentId if active)
+    Note over BE: Middleware (protect) verifies JWT<br/>and populates req.user
+    BE->>AI: Decodes image via Llama-4-Scout (Vision)
+    AI-->>BE: Returns structured prescription details JSON
+    BE->>DB: Saves Prescription (linked to req.user.id)
+    BE->>DB: Checks active allergies list of target profile
+    alt Allergy Match Found
+        BE->>DB: Saves Notification Alert (allergy_alert)
+        BE->>FE: Emit Socket.io 'new_notification'
+        Note over FE: Displays Alert Banner in UI
+    end
+    BE-->>FE: Returns saved prescription data
+    FE->>BE: POST /api/reminders/bulk-schedule
+    BE->>DB: Deletes pending reminders & inserts fresh schedule slots
+    BE-->>FE: Returns success response
+    Note over FE: Dashboard UI updates dynamically
 ```
 
 ---
 
-### Step 2: Server Installation & Startup
-
-Open your command line at the `/backend` folder:
-```bash
-# Navigate to backend directory
-cd backend
-
-# Install dependencies
-npm install
-
-# Start the backend server directly
-node server.js
-```
-The server will boot on `http://localhost:5000` (or your defined `PORT` value).
+## 🔒 Security & User Isolation
+1. **Route Security**: Every data-carrying backend endpoint is wrapped with a custom `protect` JWT middleware.
+2. **Access Scoping**: When executing DB queries (fetch, write, delete), queries are strictly scoped to the authenticated user ID (`req.user.id`).
+3. **Impersonation Prevention**: Users cannot access or update documents belonging to others by forging IDs.
+4. **Caregiver Authentication**: To view/update dependent data, the backend strictly verifies that the requested `dependentId` is listed under the authenticated user's `dependents` subdocument array before returning any records.
+5. **Token Headers**: Native `fetch` requests in the modals fetch `aarogya_token` from `localStorage` and pass it in the headers explicitly to support secure authentication.
 
 ---
 
-### Step 3: Frontend Installation & Startup
+## 📦 Local Setup Instructions
 
-Open another command line window in the `/frontend` folder:
-```bash
-# Navigate to frontend directory
-cd ../frontend
+### 1. Backend Configuration
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Configure your `.env` file inside the backend directory:
+   ```env
+   PORT=5002
+   MONGO_URI=mongodb+srv://your-cluster-url
+   JWT_SECRET=your-jwt-signing-secret
+   GROQ_API_KEY=gsk_your_groq_api_key
+   ```
+4. Start the server:
+   ```bash
+   npm start
+   ```
 
-# Install dependencies
-npm install
-
-# Run the local Vite dev server
-npm run dev
-```
-The client interface will run on `http://localhost:5173`.
-
----
-
-## 💡 Production Design Considerations
-- **Secure Authentication**: Includes JWT authorization flow with user password hashing handled by Mongoose pre-save hooks.
-- **Graceful Failbacks**: Twilio SMS client operates on a mock-stub model in development modes when live credentials are empty, logging payloads safely to consoles instead of throwing system runtime exceptions.
-- **Robust Environment Loaders**: Server paths are configured to automatically resolve the root `.env` settings directory regardless of the execution path.
+### 2. Frontend Configuration
+1. Navigate to the frontend directory:
+   ```bash
+   cd frontend
+   ```
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Run the development server:
+   ```bash
+   npm run dev
+   ```
+4. Access the web app at `http://localhost:5173`.

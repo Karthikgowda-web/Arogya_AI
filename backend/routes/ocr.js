@@ -13,8 +13,21 @@ if (!process.env.GROQ_API_KEY) {
 // Initialize Groq client
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-// Use multer to accept a single file upload on a form-data field named 'image'
-const upload = multer({ storage: multer.memoryStorage() });
+const fs = require('fs');
+const uploadDir = './uploads';
+if (!fs.existsSync(uploadDir)){
+    fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, uploadDir);
+  },
+  filename: (req, file, cb) => {
+    cb(null, `${Date.now()}-${file.originalname}`);
+  }
+});
+const upload = multer({ storage: storage });
 
 const SYSTEM_INSTRUCTION = `You are an advanced clinical pharmacist assistant. Carefully inspect the handwritten doctor prescription note in this image. Decode the handwriting accurately to identify the doctor/clinic name, the diagnosis, and each listed medication. Then, create a field called summarySentence written in plain, clear, friendly English prose that explicitly details what the patient needs to consume, their respective dosages, and exact timing parameters. Return your final answer strictly as a raw, single JSON object matching this schema structure:
 {
@@ -26,12 +39,18 @@ const SYSTEM_INSTRUCTION = `You are an advanced clinical pharmacist assistant. C
 
 router.post('/', protect, upload.single('image'), async (req, res) => {
   try {
+    if (!process.env.GROQ_API_KEY) {
+      if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      return res.status(500).json({ success: false, message: "AI Scanning service key is not configured" });
+    }
+
     if (!req.file) {
       throw new Error("No image file provided.");
     }
 
-    // Convert the incoming req.file.buffer into a base64 Data URL for Groq Vision
-    const base64Image = req.file.buffer.toString("base64");
+    // Convert the incoming req.file from disk into a base64 Data URL for Groq Vision
+    const fileBuffer = fs.readFileSync(req.file.path);
+    const base64Image = fileBuffer.toString("base64");
     const imageUrl = `data:${req.file.mimetype};base64,${base64Image}`;
 
     // Automatic Fallback Sequence for Groq Vision Models
@@ -152,11 +171,14 @@ router.post('/', protect, upload.single('image'), async (req, res) => {
       await user.save();
     }
 
+    if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+
     res.json({ success: true, data: savedPrescription });
 
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: error.message });
+    console.error("Scan Error:", error);
+    if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

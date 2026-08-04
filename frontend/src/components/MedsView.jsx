@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Loader2, AlertCircle, Package } from 'lucide-react';
-import axios from 'axios';
-import { API_BASE_URL } from '../config';
+import api from '../api';
 import { useAppContext } from '../context/AppContext';
 
 export default function MedsView() {
@@ -18,12 +17,12 @@ export default function MedsView() {
         const user = storedUserStr ? JSON.parse(storedUserStr) : null;
         const userId = user ? (user._id || user.id) : null;
 
-        let url = `${API_BASE_URL}/prescriptions/active`;
+        let url = '/prescriptions/active';
         if (activeProfileContext && userId && activeProfileContext._id !== userId) {
           url += `?dependentId=${activeProfileContext._id}`;
         }
 
-        const response = await axios.get(url);
+        const response = await api.get(url);
         if (response.data.success) {
           setMeds(response.data.data);
         } else {
