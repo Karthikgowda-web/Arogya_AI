@@ -3,8 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { WifiOff, AlertCircle, Search, X, Loader2, Clock, Globe, ChevronDown, LogOut } from 'lucide-react';
 import { IconHome, IconCamera, IconFileDescription, IconPill, IconUser, IconMicrophone } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
-import axios from 'axios';
-import { API_BASE_URL } from './config';
+import api from './api';
 import Home from './components/Home';
 import MedicationReminderCard from './components/MedicationReminderCard';
 import ScanUploadZone from './components/ScanUploadZone';
@@ -168,9 +167,12 @@ const HistoryView = () => {
   const [recordLoading, setRecordLoading] = useState(false);
 
   useEffect(() => {
+    const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+    if (!token) return; // Prevent premature fetch execution
+
     const fetchHistory = async () => {
       try {
-        const response = await axios.get(`${API_BASE_URL}/prescriptions`);
+        const response = await api.get('/prescriptions');
         // Handle possible nested data or direct array depending on API format
         const data = response.data.success ? response.data.data : response.data;
         setHistoryData(Array.isArray(data) ? data : []);
@@ -188,7 +190,7 @@ const HistoryView = () => {
   const handleExpandRecord = async (id) => {
     setRecordLoading(true);
     try {
-      const response = await axios.get(`${API_BASE_URL}/prescriptions/${id}`);
+      const response = await api.get(`/prescriptions/${id}`);
       const data = response.data.success ? response.data.data : response.data;
       setActiveRecord(data);
     } catch (err) {
@@ -340,8 +342,7 @@ function App() {
       try {
         setAuthUser(JSON.parse(storedUser));
         setIsAuthenticated(true);
-        // Attach token to all future axios requests automatically
-        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+        // Interceptor handles headers now
       } catch {
         // Corrupted storage — force re-login
         localStorage.removeItem('aarogya_token');
@@ -353,14 +354,13 @@ function App() {
   const handleAuthSuccess = (user, token) => {
     setAuthUser(user);
     setIsAuthenticated(true);
-    // Set axios default so all subsequent API calls include the JWT
-    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    // Interceptor handles headers now
   };
 
   const handleLogout = () => {
     localStorage.removeItem('aarogya_token');
     localStorage.removeItem('aarogya_user');
-    delete axios.defaults.headers.common['Authorization'];
+    // Interceptor handles headers now
     setAuthUser(null);
     setIsAuthenticated(false);
     setActiveTab('home');
@@ -381,7 +381,7 @@ function App() {
     try {
       const isDependent = activeProfileContext && authUser && activeProfileContext._id !== (authUser._id || authUser.id);
       const dependentQuery = isDependent ? `?dependentId=${activeProfileContext._id}` : '';
-      const response = await axios.get(`${API_BASE_URL}/reminders/today${dependentQuery}`);
+      const response = await api.get(`/reminders/today${dependentQuery}`);
       const data = response.data.success ? response.data.data : [];
       
       // The backend route already sorts them chronologically and formats to our structure.
@@ -392,8 +392,13 @@ function App() {
   };
 
   useEffect(() => {
-    fetchTodaySchedule();
-  }, [activeProfileContext, authUser]);
+    const token = localStorage.getItem('token') || localStorage.getItem('userToken');
+    if (!token) return; // Prevent premature fetch execution
+    
+    if (isAuthenticated) {
+      fetchTodaySchedule();
+    }
+  }, [activeProfileContext, authUser, isAuthenticated]);
 
   const handleMarkTaken = async (id) => {
     // Optimistically update the local UI immediately for responsiveness
@@ -402,7 +407,7 @@ function App() {
     ));
     // Persist to backend — this also writes a real-time history log entry
     try {
-      await axios.post(`${API_BASE_URL}/reminders/check`, {
+      await api.post('/reminders/check', {
         reminderId: id,
         userId: 'default_user'
       });
@@ -442,32 +447,66 @@ function App() {
   };
 
   const handleFileSelect = async (file) => {
+    if (!file) return;
+
     setScanIsLoading(true);
     setScanError(null);
     setScanResult(null);
 
+    console.log('[Prescription Scanner] Initiating prescription upload:', {
+      fileName: file.name,
+      fileSize: `${(file.size / 1024).toFixed(1)} KB`,
+      fileType: file.type,
+      language: i18n.language || 'en'
+    });
+
     const formData = new FormData();
     formData.append('image', file);
     formData.append('language', i18n.language || 'en');
-    formData.append('userId', authUser?._id || authUser?.id);
+    if (authUser?._id || authUser?.id) {
+      formData.append('userId', authUser._id || authUser.id);
+    }
     if (activeProfileContext && authUser && activeProfileContext._id !== (authUser._id || authUser.id)) {
       formData.append('dependentId', activeProfileContext._id);
     }
 
     try {
-      // Sending request to the correct backend port (5002) with explicit headers
-      const response = await axios.post(`${API_BASE_URL}/ocr`, formData, {
+      const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+      
+      const response = await api.post('/ocr', formData, {
         headers: {
-          'Content-Type': 'multipart/form-data'
+          'Content-Type': 'multipart/form-data',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         }
       });
       
+      console.log('[Prescription Scanner] Server response received successfully:', response.data);
       const data = response.data.success ? response.data.data : response.data;
       setScanResult(data);
     } catch (error) {
-      // Extensive logging for debugging
-      console.error("Scan error details:", error.response || error.message);
-      setScanError("Scan failed. Please ensure the image is clear and try again.");
+      console.error('[Prescription Scanner] Detailed error caught during scan:', {
+        status: error.response?.status,
+        statusText: error.response?.statusText,
+        data: error.response?.data,
+        message: error.message
+      });
+
+      const serverMsg = error.response?.data?.error || 
+                        error.response?.data?.message || 
+                        error.response?.data?.details;
+
+      let displayMessage = "Scan failed. Please ensure the image is clear and well-lit.";
+      if (error.response?.status === 401) {
+        displayMessage = "Session expired. Please sign in again to scan prescriptions.";
+      } else if (error.response?.status === 413) {
+        displayMessage = "Image is too large. Please select a prescription under 10MB.";
+      } else if (serverMsg) {
+        displayMessage = `Scan failed: ${serverMsg}`;
+      } else if (error.message) {
+        displayMessage = `Scan failed: ${error.message}`;
+      }
+
+      setScanError(displayMessage);
     } finally {
       setScanIsLoading(false);
     }
@@ -478,7 +517,7 @@ function App() {
     
     setIsScheduling(true);
     try {
-      await axios.post(`${API_BASE_URL}/reminders/bulk-schedule`, {
+      await api.post('/reminders/bulk-schedule', {
         prescriptionDate: new Date().toISOString().split('T')[0],
         medications: scanResult.medications
       });
@@ -620,7 +659,8 @@ function App() {
   };
 
   // ── Auth Gate: show AuthPage when not authenticated ────
-  if (!isAuthenticated) {
+  const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+  if (!token || !isAuthenticated) {
     return (
       <AnimatePresence mode="wait">
         <motion.div

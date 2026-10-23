@@ -61,9 +61,11 @@ const PrescriptionModal = ({ isOpen, onClose, isInline }) => {
     formData.append('image', file);
 
     try {
+      const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
       const response = await api.post('/ocr', formData, {
         headers: {
-          'Content-Type': 'multipart/form-data'
+          'Content-Type': 'multipart/form-data',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         }
       });
 
@@ -89,8 +91,13 @@ const PrescriptionModal = ({ isOpen, onClose, isInline }) => {
           .catch(err => console.error('Interactions API error:', err));
       }
     } catch (err) {
-      console.error(err);
-      setErrorMessage(`Scan failed: ${err.response?.data?.error || err.message}`);
+      console.error('[PrescriptionModal Scan Error]:', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message
+      });
+      const serverMsg = err.response?.data?.error || err.response?.data?.message || err.message;
+      setErrorMessage(`Scan failed: ${serverMsg}`);
       setStatus('idle');
     } finally {
       setLoading(false);

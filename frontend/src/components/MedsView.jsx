@@ -3,14 +3,19 @@ import { motion } from 'framer-motion';
 import { Loader2, AlertCircle, Package } from 'lucide-react';
 import api from '../api';
 import { useAppContext } from '../context/AppContext';
+import { useTranslation } from 'react-i18next';
 
 export default function MedsView() {
+  const { t } = useTranslation();
   const [meds, setMeds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { activeProfileContext } = useAppContext();
 
   useEffect(() => {
+    const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+    if (!token) return; // Prevent premature fetch execution
+
     const fetchActiveMeds = async () => {
       try {
         const storedUserStr = localStorage.getItem('aarogya_user');

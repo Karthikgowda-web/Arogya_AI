@@ -15,9 +15,11 @@ import {
   IconLanguage,
   IconChevronDown
 } from '@tabler/icons-react';
+import { ShieldCheck } from 'lucide-react';
 import api from '../api';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../context/AppContext';
+import AbhaCardModal from './AbhaCardModal';
 
 const HealthScoreRing = ({ score = 78 }) => {
   const { t } = useTranslation();
@@ -91,6 +93,7 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
   const [isAddDependentModalOpen, setIsAddDependentModalOpen] = useState(false);
   const [newDependentForm, setNewDependentForm] = useState({ name: '', relation: '', bloodGroup: '', allergies: '' });
   const [isAddingDependent, setIsAddingDependent] = useState(false);
+  const [isAbhaModalOpen, setIsAbhaModalOpen] = useState(false);
 
   const handleAddDependentSubmit = async (e) => {
     e.preventDefault();
@@ -144,8 +147,10 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
   };
 
   useEffect(() => {
+    const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+    if (!token) return; // Prevent premature fetch execution
     fetchTodaySchedule();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -436,6 +441,32 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
           </div>
         </div>
 
+        {/* ABDM Digital Health Locker Banner */}
+        <div 
+          onClick={() => setIsAbhaModalOpen(true)}
+          className="bg-gradient-to-r from-[#042B1C] to-[#0F6E56] border border-[#063D28] rounded-[16px] p-3.5 mb-3 flex items-center justify-between shadow-sm cursor-pointer hover:opacity-95 active:scale-[0.99] transition-all text-white"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-emerald-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13px] font-bold text-white">ABHA Digital Health Locker</span>
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+                  ABDM
+                </span>
+              </div>
+              <div className="text-[10px] text-emerald-100/80 mt-0.5">
+                Official NRCES FHIR Locker &amp; Aadhaar e-KYC Card
+              </div>
+            </div>
+          </div>
+          <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+            <IconArrowRight className="text-white w-4 h-4" />
+          </div>
+        </div>
+
         {/* Health Tool Grid Title */}
         <div className="flex justify-between items-center mb-2 px-1">
           <span className="text-[#18181B] text-[13px] font-semibold">{t('dashboard.health_tools')}</span>
@@ -607,6 +638,13 @@ export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInt
           </div>
         </div>
       )}
+
+      {/* ── ABDM / ABHA Card Modal ────────────────────────────────────── */}
+      <AbhaCardModal
+        isOpen={isAbhaModalOpen}
+        onClose={() => setIsAbhaModalOpen(false)}
+        initialUser={currentProfile}
+      />
 
     </motion.div>
   );

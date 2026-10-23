@@ -21,8 +21,14 @@ const UserSchema = new mongoose.Schema({
     bloodGroup: { type: String, default: 'N/A' },
     age: { type: Number, default: null },
     weight: { type: Number, default: null },
+    height: { type: Number, default: null },
     allergies: { type: String, default: 'None' },
-    activeCondition: { type: String, default: 'None' }
+    activeCondition: { type: String, default: 'None' },
+    emergencyContact: {
+      name: { type: String, default: '' },
+      phoneNumber: { type: String, default: '' },
+      relation: { type: String, default: 'Caregiver' }
+    }
   },
   metrics: {
     totalScans: { type: Number, default: 0 },
@@ -50,7 +56,16 @@ const UserSchema = new mongoose.Schema({
     bloodGroup: { type: String, default: 'N/A' },
     allergies: [{ type: String }],
     prescriptions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Prescription' }]
-  }]
+  }],
+  abhaDetails: {
+    abhaNumber: { type: String, default: null },
+    abhaAddress: { type: String, default: null },
+    isAbhaVerified: { type: Boolean, default: false },
+    kycStatus: { type: String, default: 'PENDING' },
+    gender: { type: String, default: null },
+    dateOfBirth: { type: String, default: null },
+    linkedAt: { type: Date, default: null }
+  }
 }, { timestamps: true });
 
 // Pre-save hook: Hash password with bcrypt before writing to MongoDB

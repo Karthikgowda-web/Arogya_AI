@@ -22,6 +22,7 @@ const authRoutes = require('./routes/auth');
 const geminiVoiceRoutes = require('./routes/geminiVoice');
 const vapiWebhookRouter = require('./routes/vapiWebhook');
 const notificationRoutes = require('./routes/notifications');
+const abhaRoutes = require('./routes/abhaRoutes');
 const app = express();
 
 // Connect to Database
@@ -61,6 +62,7 @@ app.use('/api/user', userRoutes);
 app.use('/api/voice', geminiVoiceRoutes);
 app.use('/api/voice', vapiWebhookRouter);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/abha', abhaRoutes);
 
 // Basic Health Check
 app.get('/', (req, res) => {

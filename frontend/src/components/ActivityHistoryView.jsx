@@ -16,6 +16,7 @@ function formatTimestamp(ts) {
 }
 
 export default function ActivityHistoryView() {
+
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -24,6 +25,9 @@ export default function ActivityHistoryView() {
   const [activeLogId, setActiveLogId] = useState(null);
 
   useEffect(() => {
+    const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
+    if (!token) return; // Prevent premature fetch execution
+
     const fetchHistory = async () => {
       try {
         const response = await api.get('/activity/log');
@@ -63,7 +67,8 @@ export default function ActivityHistoryView() {
           <button
             onClick={async () => {
               try {
-                await api.delete('/activity/purge-empty');
+                const token = localStorage.getItem('token') || localStorage.getItem('userToken');
+                if (!token) return; // Prevent premature fetch execution
                 const response = await api.get('/activity/log');
                 if (response.data.success) setRecords(response.data.data);
               } catch (err) {
