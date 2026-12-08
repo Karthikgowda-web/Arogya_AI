@@ -1,15 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { WifiOff, AlertCircle, Search, X, Loader2, Clock, Globe, ChevronDown, LogOut } from 'lucide-react';
-import { IconHome, IconCamera, IconFileDescription, IconPill, IconUser, IconMicrophone } from '@tabler/icons-react';
+import { WifiOff, AlertCircle, Loader2, Clock, FileText, Pill, TestTube2, ScanLine, Edit3, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import api from './api';
 import Home from './components/Home';
-import MedicationReminderCard from './components/MedicationReminderCard';
 import ScanUploadZone from './components/ScanUploadZone';
 import PrescriptionResultCard from './components/PrescriptionResultCard';
-import HealthTimelineItem from './components/HealthTimelineItem';
-import LiveClock from './components/LiveClock';
 import SymptomCheckerModal from './components/SymptomCheckerModal';
 import AskArogyaChat from './components/AskArogyaChat';
 import BloodReportAnalyzer from './components/BloodReportAnalyzer';
@@ -21,6 +17,11 @@ import ProfileView from './components/ProfileView';
 import AuthPage from './components/AuthPage';
 import VoiceAssistantScreen from './screens/VoiceAssistantScreen';
 import { useAppContext } from './context/AppContext';
+import { FloatingDock, BottomSheet, ToastContainer, WaveHeader, Card } from './components/ui/DesignSystem';
+import { BottomNav } from './components/shared';
+import ComponentGallery from './components/ComponentGallery';
+import ScanPrescriptionScreen from './components/ScanPrescriptionScreen';
+import { pathToTab, tabToPath } from './utils/routes';
 
 const defaultEnglishLabelsMap = {
   servicesHeader: 'Quick Actions',
@@ -123,38 +124,7 @@ const OfflineBanner = () => {
   );
 };
 
-// Bottom Navigation Component
-const BottomNav = ({ activeTab, setActiveTab }) => {
-  const tabs = [
-    { id: 'home', icon: IconHome, label: 'Home' },
-    { id: 'scan', icon: IconCamera, label: 'Scan' },
-    { id: 'history', icon: IconFileDescription, label: 'History' },
-    { id: 'meds', icon: IconPill, label: 'Meds' },
-    { id: 'voice', icon: IconMicrophone, label: 'Voice' },
-    { id: 'profile', icon: IconUser, label: 'Profile' }
-  ];
-
-  return (
-    <div className="absolute bottom-0 left-0 right-0 w-full bg-white border-t border-[#E2EDE7] flex py-2 pb-[14px] justify-around items-center z-50 select-none">
-      {tabs.map(tab => {
-        const Icon = tab.icon;
-        const isActive = activeTab === tab.id;
-        
-        return (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 flex flex-col items-center justify-center gap-[3px] min-h-[44px] cursor-pointer ${isActive ? 'text-[#063D28]' : 'text-[#B0BAC5]'}`}
-          >
-            <Icon size={21} stroke={isActive ? 2.5 : 2} />
-            <span className="text-[9px] font-medium leading-none">{tab.label}</span>
-            {isActive && <div className="w-1 h-1 bg-[#1D9E75] rounded-full mt-0.5"></div>}
-          </button>
-        );
-      })}
-    </div>
-  );
-};
+// Legacy BottomNav removed — using shared BottomNav from ./components/shared
 
 // History View Component
 const HistoryView = () => {
@@ -308,19 +278,64 @@ const HistoryView = () => {
 // Main App Component
 function App() {
   const { t, i18n } = useTranslation();
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTabState] = useState(() => pathToTab(window.location.pathname));
+  const [parentTab, setParentTab] = useState('home');
+  const contentRef = useRef(null);
+
+  const PRIMARY_TABS = ['home', 'scan', 'ask-arogya', 'history', 'profile'];
+
+  const setActiveTab = (nextTab) => {
+    const normalized = nextTab === 'chat' ? 'ask-arogya' : nextTab;
+    setIsDrugModalOpen(false);
+
+    if (normalized === 'interactions') {
+      setParentTab(PRIMARY_TABS.includes(activeTab) ? activeTab : 'home');
+      setIsDrugModalOpen(true);
+      return;
+    }
+
+    if (normalized === activeTab) {
+      contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (PRIMARY_TABS.includes(normalized)) {
+      setParentTab(normalized);
+    } else if (PRIMARY_TABS.includes(activeTab)) {
+      setParentTab(activeTab);
+    }
+
+    const targetPath = tabToPath(normalized);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setActiveTabState(normalized);
+  };
+
+  useEffect(() => {
+    const onPopState = () => setActiveTabState(pathToTab(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isDrugModalOpen, setIsDrugModalOpen] = useState(false);
   const [activeReminderMed, setActiveReminderMed] = useState(null);
+  const [isScanSheetOpen, setIsScanSheetOpen] = useState(false);
+  const [scanModeLabel, setScanModeLabel] = useState('Prescription');
 
   // ── Auth State ──────────────────────────────────────────
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authUser, setAuthUser] = useState(null);
 
-  const { activeProfileContext, switchActiveProfile } = useAppContext();
-  const currentProfile = activeProfileContext || authUser;
+  const {
+    activeProfileContext,
+    toasts,
+    dismissToast,
+    showToast,
+    triggerRefresh
+  } = useAppContext();
 
   // ── Allergy state: read from localStorage, kept in sync by ProfileView ──
   const [userAllergies, setUserAllergies] = useState(() => localStorage.getItem('aarogya_allergies') || '');
@@ -373,6 +388,7 @@ function App() {
   const [scanError, setScanError] = useState(null);
   const [scanResult, setScanResult] = useState(null);
   const [isScheduling, setIsScheduling] = useState(false);
+  const [isEditingExtracted, setIsEditingExtracted] = useState(false);
 
   // Dynamic Meds State
   const [medications, setMedications] = useState([]);
@@ -408,8 +424,7 @@ function App() {
     // Persist to backend — this also writes a real-time history log entry
     try {
       await api.post('/reminders/check', {
-        reminderId: id,
-        userId: 'default_user'
+        reminderId: id
       });
     } catch (err) {
       console.error('Failed to persist check-off to backend:', err);
@@ -517,15 +532,21 @@ function App() {
     
     setIsScheduling(true);
     try {
+      const userId = authUser?._id || authUser?.id;
+      const isDependent = activeProfileContext && userId && activeProfileContext._id !== userId;
+
       await api.post('/reminders/bulk-schedule', {
         prescriptionDate: new Date().toISOString().split('T')[0],
-        medications: scanResult.medications
+        medications: scanResult.medications,
+        ...(isDependent ? { dependentId: activeProfileContext._id } : {})
       });
 
       // Successfully scheduled. Redirect home and refresh the explicit schedule timeline.
       setScanResult(null);
       setActiveTab('home');
       await fetchTodaySchedule();
+      triggerRefresh();
+      showToast('Medication schedule created!', 'success');
     } catch (error) {
       console.error("Failed to schedule prescription:", error);
       setScanError("Failed to schedule this prescription. Please try again.");
@@ -546,91 +567,154 @@ function App() {
     return matched ? matched.name : null;
   })();
 
-  // Render Scan & Result View (Screen 2 & 3)
+  const handleUpdateExtractedMed = (idx, field, value) => {
+    setScanResult(prev => {
+      if (!prev) return prev;
+      const listKey = prev.medications && prev.medications.length > 0 ? 'medications' : 'medicines';
+      const nextList = [...(prev[listKey] || [])];
+      nextList[idx] = { ...nextList[idx], [field]: value };
+      return { ...prev, [listKey]: nextList, medications: nextList };
+    });
+  };
+
+  // Render Scan & Result View (Screen 3)
   const renderScan = () => (
-    <motion.div 
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3 }}
-      className="p-4 space-y-6 pb-8"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="min-h-full bg-[var(--bg)] pb-8"
     >
-      <div className="flex justify-between items-center mt-2">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--c-text-primary)]">Scan Prescription</h1>
-          <p className="text-[var(--c-text-muted)] text-sm">Upload a photo to decode medications</p>
-        </div>
-      </div>
+      <WaveHeader title={`Scan ${scanModeLabel}`} onBack={() => setActiveTab('home')} />
 
-      {/* ── Allergy Match Warning ── */}
-      {allergyMatchWarning && (
-        <div className="bg-red-50 text-red-600 border border-red-200 p-3.5 rounded-xl flex gap-2 font-medium animate-bounce items-start">
-          <span className="text-lg shrink-0">⚠️</span>
-          <div>
-            <div className="font-bold text-[13px]">WARNING: Prescription matches your known allergy!</div>
-            <div className="text-[12px] font-normal mt-0.5 text-red-500">
-              <strong>{allergyMatchWarning}</strong> may conflict with your recorded allergy: <em>{userAllergies}</em>
+      <div className="px-4 -mt-3 space-y-4">
+        {/* Allergy Match Warning */}
+        {allergyMatchWarning && (
+          <div className="bg-[#FDECEC] text-[#E5484D] border border-[#E5484D]/30 p-3.5 rounded-2xl flex gap-2 font-medium items-start">
+            <span className="text-lg shrink-0">⚠️</span>
+            <div>
+              <div className="font-bold text-xs">WARNING: Prescription matches your known allergy!</div>
+              <div className="text-[11px] mt-0.5">
+                <strong>{allergyMatchWarning}</strong> may conflict with your recorded allergy: <em>{userAllergies}</em>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {!scanResult ? (
-        <>
-          <ScanUploadZone 
-            isLoading={scanIsLoading} 
-            onFileSelect={handleFileSelect} 
-          />
-
-          {scanError && (
-            <div className="bg-[var(--c-amber-pale)] border border-[var(--c-amber-dark)] text-[var(--c-amber-dark)] p-4 rounded-xl text-sm flex items-start gap-3">
-              <AlertCircle size={18} className="shrink-0 mt-0.5" />
-              <p>{scanError}</p>
+        {!scanResult ? (
+          <>
+            {/* Scanner Viewfinder Frame matching Reference */}
+            <div className="relative rounded-[24px] bg-[#12261C] p-6 flex flex-col items-center justify-center min-h-[210px] overflow-hidden shadow-md">
+              <div className="relative w-52 h-36 flex flex-col items-center justify-center text-center">
+                {/* Green Corner Brackets */}
+                <span className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-[#1FA463] rounded-tl-lg" />
+                <span className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-[#1FA463] rounded-tr-lg" />
+                <span className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-[#1FA463] rounded-bl-lg" />
+                <span className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-[#1FA463] rounded-br-lg" />
+                <ScanLine className="text-[#34D399] w-8 h-8 mb-2" />
+                <p className="text-white/90 text-xs font-medium px-3">
+                  Align the prescription within the frame
+                </p>
+              </div>
             </div>
-          )}
-        </>
-      ) : (
-        <motion.div 
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: "easeOut" }}
-          className="space-y-4"
-        >
-          <div className="flex justify-between items-center">
-            <h3 className="font-semibold text-lg text-[var(--c-text-primary)]">Decoded Result</h3>
-            <button 
-              onClick={() => {
-                setScanResult(null);
-                setScanError(null);
-              }}
-              className="text-sm font-medium text-[var(--c-primary)]"
-            >
-              Scan Again
-            </button>
-          </div>
-          <PrescriptionResultCard data={scanResult} />
-          
-          <div className="pt-4 pb-2">
-            <button 
+
+            <ScanUploadZone
+              isLoading={scanIsLoading}
+              onFileSelect={handleFileSelect}
+            />
+
+            {scanError && (
+              <div className="bg-[#FFF3DC] border border-[#F59E0B]/40 text-[#92400E] p-4 rounded-2xl text-xs font-medium flex items-start gap-2.5">
+                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                <p>{scanError}</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="space-y-4"
+          >
+            <div className="flex justify-between items-center px-1">
+              <h3 className="font-display font-bold text-base text-[var(--ink)]">Extracted Medicines</h3>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingExtracted(v => !v)}
+                  className="text-xs font-bold text-[#1FA463] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {isEditingExtracted ? <><Check size={13} /> Done</> : <><Edit3 size={13} /> Edit →</>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScanResult(null);
+                    setScanError(null);
+                    setIsEditingExtracted(false);
+                  }}
+                  className="text-xs font-semibold text-[var(--muted)] cursor-pointer"
+                >
+                  Scan Again
+                </button>
+              </div>
+            </div>
+
+            {isEditingExtracted ? (
+              <Card className="p-4 space-y-3">
+                {(scanResult.medications || scanResult.medicines || []).map((med, idx) => (
+                  <div key={idx} className="p-3 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-2">
+                    <input
+                      type="text"
+                      value={med.name || ''}
+                      onChange={e => handleUpdateExtractedMed(idx, 'name', e.target.value)}
+                      placeholder="Medicine name"
+                      className="w-full text-xs font-bold bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--ink)]"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={med.dosage || ''}
+                        onChange={e => handleUpdateExtractedMed(idx, 'dosage', e.target.value)}
+                        placeholder="Dosage (e.g. 500mg)"
+                        className="text-xs bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--ink)]"
+                      />
+                      <input
+                        type="text"
+                        value={med.frequency || ''}
+                        onChange={e => handleUpdateExtractedMed(idx, 'frequency', e.target.value)}
+                        placeholder="Frequency (e.g. 1-0-1)"
+                        className="text-xs bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--ink)]"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </Card>
+            ) : (
+              <PrescriptionResultCard data={scanResult} />
+            )}
+
+            <button
+              type="button"
               onClick={handleSchedulePrescription}
               disabled={isScheduling}
-              className="w-full h-14 bg-[var(--c-primary)] hover:opacity-80 text-white font-bold text-base rounded-xl shadow-lg transition-all flex justify-center items-center gap-3 disabled:opacity-70 disabled:cursor-wait"
+              className="w-full btn-primary text-sm gap-2 disabled:opacity-70"
             >
               {isScheduling ? (
                 <>
-                  <Loader2 className="animate-spin" size={20} />
-                  <span>Building your medication schedule slots...</span>
+                  <Loader2 className="animate-spin" size={18} />
+                  <span>Saving to History &amp; Schedule...</span>
                 </>
               ) : (
                 <>
-                  <Clock size={20} />
-                  <span>Schedule This Prescription</span>
+                  <Clock size={18} />
+                  <span>Save to History &amp; Schedule</span>
                 </>
               )}
             </button>
-          </div>
-        </motion.div>
-      )}
+          </motion.div>
+        )}
+      </div>
     </motion.div>
   );
 
@@ -643,18 +727,29 @@ function App() {
             setActiveTab={setActiveTab} 
             onOpenSymptomChecker={() => setIsVoiceModalOpen(true)}
             onOpenDrugInteractions={() => setIsDrugModalOpen(true)}
+            onOpenScanSheet={() => setIsScanSheetOpen(true)}
             user={authUser}
           />
         </div>
       );
-      case 'scan': return <div key="scan">{renderScan()}</div>;
-      case 'history': return <div key="history"><ActivityHistoryView /></div>;
-      case 'ask-arogya': return <div key="ask-arogya" className="p-4"><AskArogyaChat /></div>;
-      case 'voice': return <div key="voice"><VoiceAssistantScreen userId={authUser?._id || authUser?.id} /></div>;
-      case 'blood-report': return <div key="blood-report"><BloodReportAnalyzer /></div>;
-      case 'meds': return <div key="meds"><MedsView /></div>;
+      case 'scan': return (
+        <div key="scan">
+          <ScanPrescriptionScreen
+            onBack={() => setActiveTab('home')}
+            onSaved={(dest) => setActiveTab(dest || 'home')}
+            authUser={authUser}
+            userAllergies={userAllergies}
+          />
+        </div>
+      );
+      case 'history': return <div key="history"><ActivityHistoryView onOpenScanSheet={() => setIsScanSheetOpen(true)} /></div>;
+      case 'ask-arogya': return <div key="ask-arogya"><AskArogyaChat onBack={() => setActiveTab('home')} /></div>;
+      case 'voice': return <div key="voice"><VoiceAssistantScreen userId={authUser?._id || authUser?.id} onBack={() => setActiveTab('home')} /></div>;
+      case 'blood-report': return <div key="blood-report"><BloodReportAnalyzer onBack={() => setActiveTab('home')} /></div>;
+      case 'meds': return <div key="meds"><MedsView onBack={() => setActiveTab('home')} onOpenScanSheet={() => setIsScanSheetOpen(true)} /></div>;
       case 'profile': return <div key="profile"><ProfileView /></div>;
-      default: return <div key="fallback"><Home /></div>; // Fallback switch handler
+      case 'gallery': return <div key="gallery"><ComponentGallery onBack={() => setActiveTab('home')} /></div>;
+      default: return <div key="fallback"><Home setActiveTab={setActiveTab} onOpenDrugInteractions={() => setIsDrugModalOpen(true)} onOpenScanSheet={() => setIsScanSheetOpen(true)} user={authUser} /></div>;
     }
   };
 
@@ -679,26 +774,106 @@ function App() {
 
   return (
     <div className="app-container">
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <OfflineBanner />
       
       {activeProfileContext && authUser && activeProfileContext._id !== (authUser._id || authUser.id) && (
-        <div className="bg-[#063D28] text-white px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 z-50 sticky top-0 shadow-md">
-          <span>⚠️ You are managing {activeProfileContext.name}'s health dashboard remotely.</span>
+        <div className="bg-[#0d3b33] text-[#7fe0b8] px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 z-50 sticky top-0 shadow-md">
+          <span>Managing {activeProfileContext.name}'s health profile</span>
         </div>
       )}
       
-      <div className="content-area">
+      <div ref={contentRef} className="content-area">
         <AnimatePresence mode="wait">
           {renderActiveTab()}
         </AnimatePresence>
 
-        {/* Global Medical Disclaimer */}
-        <div className="medical-disclaimer mt-8 mb-4">
-          Arogya AI is for informational purposes only.<br />Always consult a qualified doctor or pharmacist.
-        </div>
+        {/* Global Medical Disclaimer (hidden on full-height chat/scan views) */}
+        {activeTab !== 'ask-arogya' && activeTab !== 'scan' && (
+          <div className="medical-disclaimer mt-6 mb-4">
+            Arogya AI is for informational purposes only.<br />Always consult a qualified doctor or pharmacist.
+          </div>
+        )}
       </div>
 
-      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      <div className="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto z-50">
+        <BottomNav
+          activeTab={
+            isDrugModalOpen
+              ? (parentTab === 'ask-arogya' ? 'chat' : parentTab)
+              : activeTab === 'ask-arogya'
+                ? 'chat'
+                : PRIMARY_TABS.includes(activeTab)
+                  ? activeTab
+                  : (parentTab === 'ask-arogya' ? 'chat' : parentTab)
+          }
+          onSelectTab={(tabId) => setActiveTab(tabId === 'chat' ? 'ask-arogya' : tabId)}
+        />
+      </div>
+
+      {/* Scan Options Bottom Sheet */}
+      <BottomSheet
+        isOpen={isScanSheetOpen}
+        onClose={() => setIsScanSheetOpen(false)}
+        title="Scan Health Document"
+        subtitle="Choose what you want Aarogya AI to analyze"
+      >
+        <div className="space-y-2.5">
+          {[
+            {
+              title: 'Prescription',
+              desc: 'Decode doctor prescriptions & schedule doses',
+              icon: FileText,
+              tint: 'bg-[var(--c-primary-pale)] text-[var(--deep-green-mid)] dark:text-[var(--mint)]',
+              action: () => {
+                setScanModeLabel('Prescription');
+                setScanResult(null);
+                setScanError(null);
+                setIsScanSheetOpen(false);
+                setActiveTab('scan');
+              }
+            },
+            {
+              title: 'Medicine strip',
+              desc: 'Identify tablets, dosage & active ingredients',
+              icon: Pill,
+              tint: 'bg-[var(--c-amber-pale)] text-[var(--c-amber-dark)]',
+              action: () => {
+                setScanModeLabel('Medicine Strip');
+                setScanResult(null);
+                setScanError(null);
+                setIsScanSheetOpen(false);
+                setActiveTab('scan');
+              }
+            },
+            {
+              title: 'Lab report',
+              desc: 'Analyze blood tests & biomarker ranges',
+              icon: TestTube2,
+              tint: 'bg-[var(--sky)]/12 text-[var(--sky)]',
+              action: () => {
+                setIsScanSheetOpen(false);
+                setActiveTab('blood-report');
+              }
+            }
+          ].map(({ title, desc, icon: Icon, tint, action }) => (
+            <button
+              key={title}
+              type="button"
+              onClick={action}
+              className="w-full text-left p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:border-[var(--deep-green-mid)] flex items-center gap-3.5 transition-colors cursor-pointer"
+            >
+              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${tint}`}>
+                <Icon size={20} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-sm font-bold text-[var(--ink)]">{title}</div>
+                <div className="text-xs text-[var(--muted)] mt-0.5">{desc}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      </BottomSheet>
 
       <SymptomCheckerModal 
         isOpen={isVoiceModalOpen} 

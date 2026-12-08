@@ -35,14 +35,29 @@ const resources = {
         kn: "Kannada"
       },
       dashboard: {
+        good_morning: "GOOD MORNING",
+        good_afternoon: "GOOD AFTERNOON",
         good_evening: "GOOD EVENING",
         health_score: "Health score",
+        hero_title: "Your Health, Our Priority",
+        hero_sub: "Decode prescriptions, lab reports & drug safety in seconds.",
+        scan_now: "Scan Now",
         scan_prescription: "Scan prescription",
         scan_subtext: "AI decodes handwriting instantly",
         health_tools: "Health tools",
         today_schedule: "Today's schedule",
         view_all: "View all",
         disclaimer: "Arogya AI is not a substitute for medical advice"
+      },
+      nav: {
+        home: "Home",
+        scan: "Scan",
+        assistant: "AI Assistant",
+        history: "History",
+        profile: "Profile"
+      },
+      chat: {
+        welcome: "Hello! I'm Aarogya, your AI health companion. How can I help you today?"
       },
       tools: {
         ask_arogya: "Ask Arogya",
@@ -104,14 +119,29 @@ const resources = {
         kn: "कन्नड़"
       },
       dashboard: {
+        good_morning: "सुप्रभात",
+        good_afternoon: "शुभ दोपहर",
         good_evening: "शुभ संध्या",
         health_score: "हेल्थ स्कोर",
+        hero_title: "आपका स्वास्थ्य, हमारी प्राथमिकता",
+        hero_sub: "पर्चियां, लैब रिपोर्ट और दवा सुरक्षा सेकंडों में समझें।",
+        scan_now: "अभी स्कैन करें",
         scan_prescription: "पर्चियों को स्कैन करें",
         scan_subtext: "AI हस्तलेखन को तुरंत पढ़ता है",
         health_tools: "स्वास्थ्य उपकरण",
         today_schedule: "आज की अनुसूची",
         view_all: "सभी देखें",
         disclaimer: "आरोग्य AI चिकित्सीय सलाह का विकल्प नहीं है"
+      },
+      nav: {
+        home: "होम",
+        scan: "स्कैन",
+        assistant: "AI सहायक",
+        history: "इतिहास",
+        profile: "प्रोफ़ाइल"
+      },
+      chat: {
+        welcome: "नमस्ते! मैं आरोग्य हूँ, आपका AI स्वास्थ्य साथी। आज मैं आपकी क्या मदद कर सकता हूँ?"
       },
       tools: {
         ask_arogya: "आरोग्य से पूछें",
@@ -173,14 +203,29 @@ const resources = {
         kn: "ಕನ್ನಡ"
       },
       dashboard: {
+        good_morning: "ಶುಭೋದಯ",
+        good_afternoon: "ಶುಭ ಮಧ್ಯಾಹ್ನ",
         good_evening: "ಶುಭ ಸಂಜೆ",
         health_score: "ಆರೋಗ್ಯ ಸ್ಕೋರ್",
+        hero_title: "ನಿಮ್ಮ ಆರೋಗ್ಯ, ನಮ್ಮ ಆದ್ಯತೆ",
+        hero_sub: "ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್‌ಗಳು, ಲ್ಯಾಬ್ ವರದಿಗಳು ಮತ್ತು ಔಷಧ ಸುರಕ್ಷತೆಯನ್ನು ಕ್ಷಣಗಳಲ್ಲಿ ತಿಳಿಯಿರಿ.",
+        scan_now: "ಈಗ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
         scan_prescription: "ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
         scan_subtext: "AI ಕೈಬರಹವನ್ನು ತಕ್ಷಣವೇ ಅರ್ಥೈಸುತ್ತದೆ",
         health_tools: "ಆರೋಗ್ಯ ಉಪಕರಣಗಳು",
         today_schedule: "ಇಂದಿನ ವೇಳಾಪಟ್ಟಿ",
         view_all: "ಎಲ್ಲವನ್ನೂ ವೀಕ್ಷಿಸಿ",
         disclaimer: "ಆರೋಗ್ಯ AI ವೈದ್ಯಕೀಯ ಸಲಹೆಗೆ ಪರ್ಯಾಯವಲ್ಲ"
+      },
+      nav: {
+        home: "ಮುಖಪುಟ",
+        scan: "ಸ್ಕ್ಯಾನ್",
+        assistant: "AI ಸಹಾಯಕ",
+        history: "ಇತಿಹಾಸ",
+        profile: "ಪ್ರೊಫೈಲ್"
+      },
+      chat: {
+        welcome: "ನಮಸ್ಕಾರ! ನಾನು ಆರೋಗ್ಯ, ನಿಮ್ಮ AI ಆರೋಗ್ಯ ಸಂಗಾತಿ. ಇಂದು ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
       },
       tools: {
         ask_arogya: "ಆರೋಗ್ಯ ಕೇಳಿ",

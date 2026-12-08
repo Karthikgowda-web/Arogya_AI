@@ -98,6 +98,14 @@ function startReminderScheduler(io) {
           expirationDate.setDate(expirationDate.getDate() + daysValid);
 
           if (now <= expirationDate) {
+            // Skip hardcoded frequency hours if user has explicit Reminder slots for this medication
+            // (so rescheduled times are respected without firing at the old hardcoded hour)
+            const hasExplicitReminder = await Reminder.exists({
+              userId: rx.userId,
+              medicationName: med.name
+            });
+            if (hasExplicitReminder) continue;
+
             const targetHours = parseFrequencyToHours(med.frequency);
 
             if (targetHours.includes(currentHour)) {
@@ -126,23 +134,63 @@ function startReminderScheduler(io) {
   cron.schedule('* * * * *', async () => {
     try {
       const now = new Date();
+      const yyyy = now.getFullYear();
+      const mo = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const todayStr = `${yyyy}-${mo}-${dd}`;
+
       const hh  = String(now.getHours()).padStart(2, '0');
       const mm  = String(now.getMinutes()).padStart(2, '0');
       const currentClock = `${hh}:${mm}`;
 
-      const dueReminders = await Reminder.find({ alertTime: currentClock, status: 'active' });
+      // Auto-revert any expired single-day ('today') overrides from previous days
+      const expiredOverrides = await Reminder.find({
+        rescheduleScope: 'today',
+        overrideDate: { $ne: null, $ne: todayStr }
+      });
+      for (const rem of expiredOverrides) {
+        if (rem.baseScheduledTime && rem.baseTimeString) {
+          rem.scheduledTime = rem.baseScheduledTime;
+          rem.alertTime = rem.baseScheduledTime;
+          rem.timeString = rem.baseTimeString;
+          rem.hourTarget = rem.baseHourTarget ?? rem.hourTarget;
+        }
+        rem.overrideDate = null;
+        rem.rescheduleScope = 'none';
+        rem.previousTime = null;
+        await rem.save();
+      }
+
+      const dueReminders = await Reminder.find({
+        status: { $in: ['active', 'pending'] },
+        $or: [
+          { scheduledTime: currentClock },
+          { alertTime: currentClock }
+        ]
+      });
 
       if (dueReminders.length === 0) return;
 
       for (const item of dueReminders) {
+        // Deduplication guard: never fire twice for the same slot & clock minute on the same day
+        if (item.lastDispatchedDate === todayStr && item.lastDispatchedTime === currentClock) {
+          continue;
+        }
+
+        const effectiveTime = item.scheduledTime || item.alertTime || currentClock;
+
         // ── WebSocket push ───────────────────────────────────────────
-        const wsPayload = {
-          medicationName: item.medicationName,
-          dosage:         item.dosage,
-          alertTime:      item.alertTime,
-          message:        `🔔 Time to take your ${item.medicationName} (${item.dosage}).`
-        };
-        if (io) io.emit('push-notification', wsPayload);
+        if (item.isPushActive !== false) {
+          const wsPayload = {
+            reminderId:     item._id.toString(),
+            medicationName: item.medicationName,
+            dosage:         item.dosage,
+            alertTime:      effectiveTime,
+            timeString:     item.timeString,
+            message:        `🔔 Time to take your ${item.medicationName} (${item.dosage}).`
+          };
+          if (io) io.emit('push-notification', wsPayload);
+        }
 
         // ── SMS dispatch ─────────────────────────────────────────────
         // Resolve phone number: first try to look up the User document,
@@ -162,7 +210,7 @@ function startReminderScheduler(io) {
         if (item.isSmsActive && recipientPhone) {
           const smsBody =
             `[Aarogya AI] 💊 Medication Alert\n` +
-            `Time: ${item.alertTime}\n` +
+            `Time: ${item.timeString || effectiveTime}\n` +
             `Medicine: ${item.medicationName} — ${item.dosage}\n` +
             `Stay healthy! Reply STOP to unsubscribe.`;
 
@@ -175,6 +223,11 @@ function startReminderScheduler(io) {
             console.log(`[SMS] Skipped for "${item.medicationName}" — no phone number on file.`);
           }
         }
+
+        // Record dispatch to prevent duplicate messages
+        item.lastDispatchedDate = todayStr;
+        item.lastDispatchedTime = currentClock;
+        await item.save();
       }
     } catch (error) {
       console.error('[Scheduler] Every-minute cron error:', error);

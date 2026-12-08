@@ -1,11 +1,85 @@
 const express = require('express');
 const router = express.Router();
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
 const User = require('../models/User');
-const Medication = require('../models/Medication'); 
+const Medication = require('../models/Medication');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const voiceLanguageService = require('../services/voiceLanguageService');
+
+const uploadDir = path.join(__dirname, '..', 'uploads');
+const upload = multer({
+  dest: uploadDir,
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
 
 // Global instance initialization using a valid fallback
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || 'fallback');
+
+// GET /api/voice/status — Safe provider availability metadata (no secret keys)
+router.get('/status', (req, res) => {
+  res.json({
+    success: true,
+    ...voiceLanguageService.getVoiceProviderStatus()
+  });
+});
+
+// POST /api/voice/process — Full rural voice loop: Audio -> ASR (Bhashini/Groq) -> LLM -> TTS (Bhashini/Browser)
+router.post('/process', upload.single('audio'), async (req, res) => {
+  const filePath = req.file?.path;
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, error: 'No audio recording received.' });
+    }
+
+    const language = req.body.language || req.headers['x-user-language'] || 'en';
+    const profileId = req.body.profileId || null;
+
+    const asr = await voiceLanguageService.transcribeSpeech({
+      filePath,
+      mimeType: req.file.mimetype || 'audio/webm',
+      language
+    });
+
+    const llm = await voiceLanguageService.generateVoiceReply({
+      transcript: asr.transcript,
+      language: asr.language || language,
+      profileId
+    });
+
+    const tts = await voiceLanguageService.synthesizeVoice({
+      text: llm.replyText,
+      language: asr.language || language
+    });
+
+    return res.status(200).json({
+      success: true,
+      transcript: asr.transcript,
+      replyText: llm.replyText,
+      audioBase64: tts.audioBase64,
+      mimeType: tts.mimeType,
+      language: asr.language || language,
+      asrProvider: asr.provider,
+      llmProvider: llm.llmProvider,
+      ttsProvider: tts.provider
+    });
+  } catch (error) {
+    console.error('[Voice Process] Error:', error.message);
+    return res.status(500).json({
+      success: false,
+      error: error.message || 'Voice processing failed. Please try again.'
+    });
+  } finally {
+    if (filePath && fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+});
 
 router.post('/chat', async (req, res) => {
   const { message, profileId } = req.body;
@@ -92,8 +166,16 @@ router.post('/chat', async (req, res) => {
 
     console.log("📤 [Backend Success] Generated LLM response text:", processedReply);
 
+    const lang = req.body.language || req.headers['x-user-language'] || 'en';
+    const tts = await voiceLanguageService.synthesizeVoice({ text: processedReply, language: lang });
+
     // Send back clean JSON structure to the waiting client interface
-    return res.status(200).json({ replyText: processedReply });
+    return res.status(200).json({
+      replyText: processedReply,
+      audioBase64: tts.audioBase64,
+      mimeType: tts.mimeType,
+      ttsProvider: tts.provider
+    });
 
   } catch (error) {
     // Catching the runtime exception and printing the explicit stack trace to the backend terminal window

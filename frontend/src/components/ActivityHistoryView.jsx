@@ -1,192 +1,175 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, AlertCircle, CheckCircle2, FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import { CheckCircle2, FileText, ChevronDown, ChevronUp, History } from 'lucide-react';
 import api from '../api';
+import { useAppContext } from '../context/AppContext';
+import { Card, SkeletonCard, ErrorState, EmptyState } from './ui/DesignSystem';
 
-function formatTimestamp(ts) {
+function formatTimestamp(ts, use24Hour) {
   const date = new Date(ts);
-  return date.toLocaleString('en-US', {
-    month: 'long',
+  return date.toLocaleString('en-IN', {
+    month: 'short',
     day: 'numeric',
     year: 'numeric',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: true
+    hour12: !use24Hour
   });
 }
 
-export default function ActivityHistoryView() {
-
+export default function ActivityHistoryView({ onOpenScanSheet }) {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  // Track which history log card is currently expanded to show complete data
+  const [filter, setFilter] = useState('all'); // 'all' | 'prescription_scanned' | 'medication_taken'
   const [activeLogId, setActiveLogId] = useState(null);
 
-  useEffect(() => {
+  const { use24Hour, refreshTick } = useAppContext();
+
+  const fetchHistory = useCallback(async () => {
     const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
-    if (!token) return; // Prevent premature fetch execution
+    if (!token) {
+      setLoading(false);
+      return;
+    }
 
-    const fetchHistory = async () => {
-      try {
-        const response = await api.get('/activity/log');
-        if (response.data.success) {
-          setRecords(response.data.data);
-        } else {
-          setError('Failed to load activity history.');
-        }
-      } catch (err) {
-        console.error('ActivityHistory fetch error:', err);
-        setError('Could not load your history. Please try again.');
-      } finally {
-        setLoading(false);
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.get('/activity/log');
+      if (response.data?.success) {
+        setRecords(Array.isArray(response.data.data) ? response.data.data : []);
+      } else {
+        setError('Failed to load activity history.');
       }
-    };
-
-    fetchHistory();
+    } catch (err) {
+      console.error('ActivityHistory fetch error:', err);
+      setError('Could not load your history. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory, refreshTick]);
+
+  const filtered = records.filter(r => (filter === 'all' ? true : r.logType === filter));
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3 }}
-      className="p-4 space-y-6 pb-8 bg-white min-h-screen"
+      exit={{ opacity: 0, y: -8 }}
+      className="p-4 space-y-5 pb-6"
     >
-      {/* Header */}
-      <div className="mt-2 flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A]">Activity History Log</h1>
-          <p className="text-sm text-[#4B5563] mt-1">
-            {loading ? 'Loading...' : `${records.length} events recorded`}
-          </p>
-        </div>
-        {!loading && records.length > 0 && (
-          <button
-            onClick={async () => {
-              try {
-                const token = localStorage.getItem('token') || localStorage.getItem('userToken');
-                if (!token) return; // Prevent premature fetch execution
-                const response = await api.get('/activity/log');
-                if (response.data.success) setRecords(response.data.data);
-              } catch (err) {
-                console.error('Purge failed:', err);
-              }
-            }}
-            className="text-xs text-slate-400 hover:text-red-500 transition-colors mt-1 font-medium whitespace-nowrap"
-            title="Remove old records with no medication data"
-          >
-            Clear Stale Logs
-          </button>
-        )}
+      <div className="pt-2">
+        <h1 className="font-display text-2xl font-bold text-[var(--ink)]">Records & History</h1>
+        <p className="text-xs text-[var(--muted)] mt-0.5">
+          {loading ? 'Loading records...' : `${filtered.length} recorded events`}
+        </p>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-xl text-sm flex items-start gap-3">
-          <AlertCircle size={18} className="shrink-0 mt-0.5" />
-          <p>{error}</p>
-        </div>
-      )}
+      {/* Filter Chips */}
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {[
+          { id: 'all', label: 'All Activity' },
+          { id: 'prescription_scanned', label: 'Scans' },
+          { id: 'medication_taken', label: 'Doses Taken' }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id)}
+            className={`min-h-[38px] px-4 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+              filter === tab.id
+                ? 'bg-[#0d3b33] text-[#7fe0b8]'
+                : 'bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-[var(--primary)] gap-3">
-          <Loader2 size={36} className="animate-spin" />
-          <p className="text-sm font-semibold">Loading history...</p>
+        <div className="space-y-3">
+          <SkeletonCard lines={2} />
+          <SkeletonCard lines={2} />
+          <SkeletonCard lines={2} />
         </div>
-      ) : records.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center space-y-4 px-4 bg-slate-50 rounded-2xl border border-slate-100">
-          <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center text-slate-400 shadow-sm">
-            <FileText size={32} strokeWidth={1.5} />
-          </div>
-          <p className="text-slate-500 text-sm font-medium leading-relaxed max-w-[240px]">
-            No activity yet. Check off a medication or scan a prescription to start your log.
-          </p>
-        </div>
+      ) : error ? (
+        <ErrorState message={error} onRetry={fetchHistory} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={<History size={24} />}
+          title="No records yet"
+          description="Scanned prescriptions, lab reports, and logged doses will appear here."
+          actionLabel="Scan Prescription"
+          onAction={onOpenScanSheet}
+        />
       ) : (
         <div className="space-y-3">
-          {records.map((log) => {
-            const isMed = log.logType === 'medication_taken';
-            const isScan = log.logType === 'prescription_scanned';
-            const isExpanded = activeLogId === log._id;
+          {filtered.map((record) => {
+            const isScan = record.logType === 'prescription_scanned';
+            const hasItems = isScan && Array.isArray(record.extractedItems) && record.extractedItems.length > 0;
+            const isExpanded = activeLogId === record._id;
 
             return (
-              <div
-                key={log._id}
-                className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden cursor-pointer select-none transition-shadow hover:shadow-md"
-                onClick={() => setActiveLogId(activeLogId === log._id ? null : log._id)}
-              >
-                {/* Main Row — always visible */}
-                <div className="flex items-start gap-4 p-4">
-                  {/* Icon */}
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5
-                    ${isMed ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}
+              <Card key={record._id} className="overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => hasItems && setActiveLogId(isExpanded ? null : record._id)}
+                  className={`w-full text-left p-4 flex items-start gap-3 ${hasItems ? 'cursor-pointer' : 'cursor-default'}`}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                      isScan
+                        ? 'bg-[var(--sky)]/12 text-[var(--sky)]'
+                        : 'bg-[var(--c-primary-pale)] text-[var(--deep-green-mid)] dark:text-[var(--mint)]'
+                    }`}
                   >
-                    {isMed ? <CheckCircle2 size={20} /> : <FileText size={20} />}
+                    {isScan ? <FileText size={18} /> : <CheckCircle2 size={18} />}
                   </div>
 
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-[#0F172A] text-sm">{log.title}</p>
-                    {log.metaDetails && (
-                      <p className="text-xs text-[#4B5563] mt-0.5">{log.metaDetails}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-sm font-bold text-[var(--ink)] truncate">
+                        {record.title}
+                      </h3>
+                      {hasItems && (
+                        <span className="text-[var(--muted)] shrink-0">
+                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </span>
+                      )}
+                    </div>
+                    {record.metaDetails && (
+                      <p className="text-xs text-[var(--muted)] mt-0.5">{record.metaDetails}</p>
                     )}
-                    <p className="text-xs text-[#4B5563] mt-2 font-medium">
-                      {isMed ? '✅ Taken on' : '📄 Scanned on'}{' '}
-                      <span className="font-semibold text-[#0F172A]">
-                        {formatTimestamp(log.exactTimestamp)}
-                      </span>
+                    <p className="text-[11px] text-[var(--c-text-faint)] mt-1.5 font-medium">
+                      {formatTimestamp(record.exactTimestamp, use24Hour)}
                     </p>
                   </div>
+                </button>
 
-                  {/* Expand chevron — shown on all scan records */}
-                  {isScan && (
-                    <div className={`shrink-0 mt-1 transition-colors ${isExpanded ? 'text-[var(--primary)]' : 'text-slate-400'}`}>
-                      {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                    </div>
-                  )}
-                </div>
-
-                {/* Expandable Medication Breakdown */}
-                <AnimatePresence initial={false}>
-                  {isExpanded && isScan && (
+                <AnimatePresence>
+                  {isExpanded && hasItems && (
                     <motion.div
-                      key="expand"
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22, ease: 'easeInOut' }}
-                      className="overflow-hidden"
+                      className="border-t border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 space-y-2"
                     >
-                      <div className="mt-0 mx-4 mb-4 bg-slate-50/50 border-t border-slate-100 rounded-xl p-3">
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                          📋 Extracted Medication History Details:
-                        </p>
-                        <div className="space-y-2">
-                          {log.extractedItems && log.extractedItems.length > 0 ? (
-                            log.extractedItems.map((med, index) => (
-                              <div
-                                key={index}
-                                className="flex justify-between items-center text-sm border-b border-slate-100 pb-1.5 last:border-0 last:pb-0"
-                              >
-                                <span className="font-medium text-slate-800">{med.name}</span>
-                                <span className="text-xs text-slate-500 bg-white px-2 py-0.5 rounded border border-slate-200 shrink-0 ml-2">
-                                  {med.frequency}
-                                </span>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="text-xs text-slate-400 italic">
-                              No medication metadata found in this record. Scan a new prescription to generate a full breakdown.
-                            </p>
-                          )}
+                      {record.extractedItems.map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-xs bg-[var(--surface)] p-2.5 rounded-xl border border-[var(--border)]">
+                          <span className="font-bold text-[var(--ink)]">{item.name}</span>
+                          <span className="text-[var(--muted)]">{item.dosage} · {item.frequency}</span>
                         </div>
-                      </div>
+                      ))}
                     </motion.div>
                   )}
                 </AnimatePresence>
-              </div>
+              </Card>
             );
           })}
         </div>

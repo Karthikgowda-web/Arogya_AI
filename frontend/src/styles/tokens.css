@@ -1,0 +1,38 @@
+:root {
+  /* Primary & Accent Greens */
+  --color-green-dark: #0B4D32;
+  --color-green-mid: #14804F;
+  --color-green-accent: #1FA463;
+  --gradient-green: linear-gradient(135deg, #0B4D32 0%, #14804F 100%);
+
+  /* Mint & Surface */
+  --color-mint-start: #EAF7EF;
+  --color-mint-end: #F6FBF8;
+  --gradient-mint: linear-gradient(180deg, #EAF7EF 0%, #F6FBF8 100%);
+  --color-surface: #FFFFFF;
+
+  /* Text */
+  --color-text-primary: #12261C;
+  --color-text-secondary: #5E7268;
+
+  /* Feature Accents */
+  --color-red: #E5484D;
+  --color-red-bg: #FDECEC;
+  --color-blue: #3B82F6;
+  --color-blue-bg: #E8F1FE;
+  --color-purple: #7C6CF0;
+  --color-purple-bg: #EFEDFD;
+  --color-orange: #F59E0B;
+  --color-orange-bg: #FFF3DC;
+
+  /* Radii & Shadows */
+  --radius-card: 22px;
+  --radius-card-lg: 24px;
+  --radius-button: 16px;
+  --radius-chip: 99px;
+  --shadow-card: 0 8px 24px rgba(16, 90, 60, 0.10);
+
+  /* Typography & Layout */
+  --font-family-base: 'Poppins', sans-serif;
+  --app-max-width: 430px;
+}

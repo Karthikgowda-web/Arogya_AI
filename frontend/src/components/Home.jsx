@@ -1,651 +1,507 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  IconHeartRateMonitor, 
-  IconWorld, 
-  IconChevronRight, 
-  IconScan, 
-  IconArrowRight, 
-  IconMessageChatbot, 
-  IconAlertTriangle, 
-  IconStethoscope, 
-  IconTestPipe,
-  IconBell,
-  IconUserCircle,
-  IconLanguage,
-  IconChevronDown
-} from '@tabler/icons-react';
-import { ShieldCheck } from 'lucide-react';
+import {
+  Bell,
+  ScanLine,
+  Droplets,
+  Footprints,
+  Moon,
+  Heart,
+  ShieldCheck,
+  MessageSquare,
+  ArrowRight,
+  Mic
+} from 'lucide-react';
 import api from '../api';
-import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../context/AppContext';
-import AbhaCardModal from './AbhaCardModal';
+import { useClock } from '../hooks/useClock';
+import { useApiQuery } from '../hooks/useApiQuery';
+import {
+  Card,
+  Avatar,
+  SectionTitle,
+  IconTile,
+  Skeleton,
+  ErrorState
+} from './shared';
+import { BrandLogoSvg, AnatomyHologramSvg } from './ui/Illustrations';
 
-const HealthScoreRing = ({ score = 78 }) => {
-  const { t } = useTranslation();
-  const [animatedScore, setAnimatedScore] = useState(0);
+const AnimatedHealthGauge = ({ score }) => {
+  const hasScore = score !== null && score !== undefined;
+  const target = hasScore ? Math.max(0, Math.min(100, score)) : 0;
+  const [displayScore, setDisplayScore] = useState(0);
 
   useEffect(() => {
-    let current = 0;
-    const interval = setInterval(() => {
-      if (current < score) {
-        current += 1;
-        setAnimatedScore(current);
-      } else {
-        clearInterval(interval);
-      }
-    }, 20);
-    return () => clearInterval(interval);
-  }, [score]);
+    if (!hasScore) {
+      setDisplayScore(0);
+      return;
+    }
+    let cur = 0;
+    const step = Math.max(1, Math.ceil(target / 28));
+    const timer = setInterval(() => {
+      cur = Math.min(cur + step, target);
+      setDisplayScore(cur);
+      if (cur >= target) clearInterval(timer);
+    }, 22);
+    return () => clearInterval(timer);
+  }, [target, hasScore]);
 
-  const circumference = 2 * Math.PI * 29; // r=29, circum = 182.2
-  const strokeDashoffset = circumference - (animatedScore / 100) * circumference;
+  const r = 34;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (displayScore / 100) * circ;
 
   return (
-    <div className="w-[72px] h-[72px] relative shrink-0">
-      <svg className="absolute top-0 left-0 w-full h-full transform -rotate-90" viewBox="0 0 72 72">
-        <circle cx="36" cy="36" r="29" fill="none" stroke="#0F6E56" strokeWidth="6" />
-        <motion.circle
-          cx="36"
-          cy="36"
-          r="29"
+    <div
+      className="w-[88px] h-[88px] relative shrink-0"
+      role="img"
+      aria-label={hasScore ? `Health score ${target} out of 100` : 'Health score not yet calculated'}
+    >
+      <svg className="w-full h-full -rotate-90" viewBox="0 0 84 84">
+        <circle
+          cx="42"
+          cy="42"
+          r={r}
           fill="none"
-          stroke="#1D9E75"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={{ strokeDashoffset }}
-          transition={{ duration: 1.5, ease: "easeOut" }}
+          stroke="var(--color-mint-start)"
+          strokeWidth="7"
         />
+        {hasScore && (
+          <motion.circle
+            cx="42"
+            cy="42"
+            r={r}
+            fill="none"
+            stroke="var(--color-green-accent)"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            initial={{ strokeDashoffset: circ }}
+            animate={{ strokeDashoffset: offset }}
+            transition={{ duration: 0.9, ease: 'easeOut' }}
+          />
+        )}
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-white text-[20px] font-semibold leading-none">{animatedScore}</span>
-        <span className="text-[#5DCAA5] text-[8px] font-medium mt-[2px] tracking-[0.5px] uppercase">{t('dashboard.health_score')}</span>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        {hasScore ? (
+          <>
+            <span className="text-[22px] font-bold leading-none text-[var(--color-text-primary)]">
+              {displayScore}
+            </span>
+            <span className="text-[10px] font-medium text-[var(--color-text-secondary)] mt-0.5">
+              /100
+            </span>
+          </>
+        ) : (
+          <span className="text-[10px] font-semibold text-[var(--color-green-accent)] px-1 leading-tight">
+            No data
+          </span>
+        )}
       </div>
     </div>
   );
 };
 
-export default function Home({ setActiveTab, onOpenSymptomChecker, onOpenDrugInteractions, user }) {
-  const { t, i18n } = useTranslation();
-  const { activeProfileContext, switchActiveProfile } = useAppContext();
-  const currentProfile = activeProfileContext || user;
-  const [medications, setMedications] = useState([]);
-  const [currentTime, setCurrentTime] = useState(new Date());
-  
-  // Real-time trackable fallbacks for premium demonstration when DB reminders is empty
-  const [fallbackMeds, setFallbackMeds] = useState([
-    { id: 1, name: 'Metformin 500mg', time: '8 AM', dosage: 'After breakfast', status: 'taken' },
-    { id: 2, name: 'Glimepiride 1mg', time: '1 PM', dosage: 'Before lunch', status: 'pending' },
-    { id: 3, name: 'Vitamin D3 60K IU', time: 'Sun', dosage: 'Weekly dose', status: 'scheduled' }
-  ]);
+export default function Home({ setActiveTab, user }) {
+  const {
+    activeProfileContext,
+    use24Hour,
+    showToast,
+    lastSyncedAt,
+    isOnline
+  } = useAppContext();
 
-  const [isHomeLangMenuOpen, setIsHomeLangMenuOpen] = useState(false);
-  const langMenuRef = useRef(null);
+  const { greeting, formatted: liveDateTime } = useClock(use24Hour);
+  const currentProfile = activeProfileContext || user;
 
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const notifRef = useRef(null);
 
-  const [isDependentMenuOpen, setIsDependentMenuOpen] = useState(false);
-  const dependentMenuRef = useRef(null);
+  const userId = user?._id || user?.id;
+  const isDependent = activeProfileContext && userId && activeProfileContext._id !== userId;
+  const remindersEndpoint = isDependent
+    ? `/reminders/today?dependentId=${activeProfileContext._id}`
+    : '/reminders/today';
+  const notifsEndpoint = isDependent
+    ? `/notifications?profileId=${activeProfileContext._id}`
+    : '/notifications';
 
-  const [isAddDependentModalOpen, setIsAddDependentModalOpen] = useState(false);
-  const [newDependentForm, setNewDependentForm] = useState({ name: '', relation: '', bloodGroup: '', allergies: '' });
-  const [isAddingDependent, setIsAddingDependent] = useState(false);
-  const [isAbhaModalOpen, setIsAbhaModalOpen] = useState(false);
+  const {
+    loading: remindersLoading,
+    data: remindersData,
+    error: remindersError,
+    refetch: refetchReminders,
+    isCachedOffline
+  } = useApiQuery(remindersEndpoint, {
+    enabled: Boolean(localStorage.getItem('aarogya_token') || localStorage.getItem('token')),
+    initialData: []
+  });
 
-  const handleAddDependentSubmit = async (e) => {
-    e.preventDefault();
-    setIsAddingDependent(true);
-    try {
-      const token = localStorage.getItem('aarogya_token');
-      const response = await api.post('/user/dependents', {
-        userId: user?._id || user?.id,
-        ...newDependentForm
-      });
-      if (response.data.success) {
-        if (user) {
-          user.dependents = response.data.dependents;
-          localStorage.setItem('aarogya_user', JSON.stringify(user));
-        }
-        setIsAddDependentModalOpen(false);
-        setNewDependentForm({ name: '', relation: '', bloodGroup: '', allergies: '' });
-      }
-    } catch (err) {
-      console.error("Server Rejected Sub-Document Registry:", err.response?.data || err.message);
-      alert('Failed to add dependent. Check network logs.');
-    } finally {
-      setIsAddingDependent(false);
-    }
+  const {
+    data: notificationsData,
+    setData: setNotificationsData
+  } = useApiQuery(notifsEndpoint, {
+    enabled: Boolean(localStorage.getItem('aarogya_token') || localStorage.getItem('token')),
+    initialData: []
+  });
+
+  const notifications = Array.isArray(notificationsData) ? notificationsData : [];
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+  const meds = Array.isArray(remindersData) ? remindersData : [];
+
+  // Show Health Score ONLY if backend returns an explicit healthScore field
+  const backendScore = typeof currentProfile?.healthScore === 'number' ? currentProfile.healthScore : null;
+  const healthScore = backendScore;
+
+  const getScoreStatus = (score) => {
+    if (score === null) return { title: 'Not enough data', sub: 'Add vitals or doses' };
+    if (score >= 80) return { title: 'Excellent Health!', sub: 'Keep maintaining it' };
+    if (score >= 50) return { title: 'Good Health', sub: 'Stay consistent daily' };
+    return { title: 'Needs Attention', sub: 'Update vitals & doses' };
   };
 
+  const scoreStatus = getScoreStatus(healthScore);
+
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
-        setIsHomeLangMenuOpen(false);
-      }
+    const onOutside = (e) => {
       if (notifRef.current && !notifRef.current.contains(e.target)) {
         setIsNotifOpen(false);
       }
-      if (dependentMenuRef.current && !dependentMenuRef.current.contains(e.target)) {
-        setIsDependentMenuOpen(false);
-      }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    const onEscape = (e) => {
+      if (e.key === 'Escape') setIsNotifOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEscape);
+    };
   }, []);
 
-  const fetchTodaySchedule = async () => {
+  const handleMarkNotifRead = async (notif) => {
+    if (notif.isRead || !notif._id) return;
+    setNotificationsData(prev =>
+      (Array.isArray(prev) ? prev : []).map(n => (n._id === notif._id ? { ...n, isRead: true } : n))
+    );
     try {
-      const response = await api.get('/reminders/today');
-      const data = response.data.success ? response.data.data : [];
-      setMedications(Array.isArray(data) ? data : []);
+      await api.put(`/notifications/${notif._id}/read`);
     } catch (err) {
-      console.error("Failed to fetch today's schedule:", err);
+      console.error('Mark notification read failed:', err);
     }
   };
 
-  useEffect(() => {
-    const token = localStorage.getItem('aarogya_token') || localStorage.getItem('token') || localStorage.getItem('userToken');
-    if (!token) return; // Prevent premature fetch execution
-    fetchTodaySchedule();
-  }, [user]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 60000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formattedDateStr = currentTime.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  }); // e.g. "22 May 2026"
-  
-  const formattedTimeStr = currentTime.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  }); // e.g. "11:06 PM"
-
-  // Dynamic greeting based on current hour
-  const getGreeting = () => {
-    const hour = currentTime.getHours();
-    if (hour >= 5 && hour < 12) return 'dashboard.good_morning';
-    if (hour >= 12 && hour < 17) return 'dashboard.good_afternoon';
-    return 'dashboard.good_evening';
+  const handleMissingMetricTap = (metricName) => {
+    showToast(`${metricName} tracking endpoint is not connected yet.`, 'error');
   };
-
-  const languageConfig = {
-    en: { name: 'English', next: 'kn' },
-    kn: { name: 'ಕನ್ನಡ', next: 'hi' },
-    hi: { name: 'हिंदी', next: 'en' }
-  };
-
-  const handleLanguageCycle = () => {
-    const current = i18n.language || 'en';
-    const nextLang = languageConfig[current]?.next || 'en';
-    i18n.changeLanguage(nextLang);
-  };
-
-  // Safe navigate mapping handler to support router links over state-based tab routing
-  const navigate = (path) => {
-    if (!setActiveTab) return;
-    const tabMap = {
-      '/home': 'home',
-      '/scan': 'scan',
-      '/history': 'history',
-      '/meds': 'meds',
-      '/profile': 'profile',
-      '/chat': 'ask-arogya',
-      '/ask-arogya': 'ask-arogya',
-      '/interactions': 'interactions',
-      '/symptoms': 'symptoms',
-      '/reports': 'blood-report'
-    };
-    const targetTab = tabMap[path] || 'home';
-    
-    // Wire premium checker models directly if path directs to checker services
-    if (targetTab === 'symptoms' && onOpenSymptomChecker) {
-      onOpenSymptomChecker();
-    } else if (targetTab === 'interactions' && onOpenDrugInteractions) {
-      onOpenDrugInteractions();
-    } else {
-      setActiveTab(targetTab);
-    }
-  };
-
-  // Sync Status Update in MongoDB database via Axios PATCH request
-  const handleStatusUpdate = async (medicationId, currentStatus) => {
-    const statusLower = String(currentStatus).toLowerCase();
-    if (statusLower === 'pending') {
-      // Optimistically update frontend UI instantly for premium feedback loops
-      setMedications(prev => prev.map(med => med.id === medicationId ? { ...med, status: 'taken' } : med));
-      
-      // Update fallback local state if operating on demo mocks
-      if (typeof medicationId === 'number' || String(medicationId).length < 5) {
-        setFallbackMeds(prev => prev.map(med => med.id === medicationId ? { ...med, status: 'taken' } : med));
-        return;
-      }
-
-      try {
-        const response = await api.patch(`/reminders/${medicationId}/status`, {
-          status: 'Taken'
-        });
-        if (response.status === 200) {
-          await fetchTodaySchedule(); // Refresh database array instantly on completion
-        }
-      } catch (error) {
-        console.error("Failed to sync status update to backend:", error);
-      }
-    }
-  };
-
-  const displayMeds = medications.length > 0 ? medications : fallbackMeds;
-
-  const currentLangName = languageConfig[i18n.language]?.name || 'English';
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="pb-20 bg-[#F7FAF8] min-h-screen relative"
-    >
-      {/* Header zone */}
-      <div className="bg-[#063D28] px-4 pt-[14px] pb-[36px] text-white">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-[9px]">
-            <div className="w-[34px] h-[34px] bg-[#0F6E56] border border-[#1D9E75] rounded-[10px] flex items-center justify-center">
-              <IconHeartRateMonitor className="text-[#5DCAA5] w-[18px] h-[18px]" stroke={2} />
-            </div>
-            <div>
-              <div className="text-[#9FE1CB] text-[10px] tracking-[1px] font-medium uppercase">AROGYA AI</div>
-              <div className="text-white text-[15px] font-semibold leading-none">Health companion</div>
+    <div style={{ background: 'var(--gradient-mint)' }} className="min-h-full pb-8">
+      {/* 1. Header on Dark Green Gradient + Wavy Bottom Curve */}
+      <header
+        style={{ background: 'var(--gradient-green)' }}
+        className="relative text-white px-4 pt-4 pb-11 z-30"
+      >
+        {/* Top Brand + Bell + Avatar */}
+        <div className="flex items-center justify-between gap-2 mb-4 relative z-10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BrandLogoSvg className="w-10 h-10 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold leading-tight truncate">Aarogya AI</div>
+              <div className="text-[11px] text-white/80 font-normal truncate">
+                Your Smart Health Companion
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Notification Bell */}
             <div className="relative" ref={notifRef}>
-              <div 
-                onClick={() => setIsNotifOpen(!isNotifOpen)} 
-                className="cursor-pointer p-1 rounded-full hover:bg-white/10 transition-colors duration-150 relative"
+              <button
+                type="button"
+                onClick={() => setIsNotifOpen(v => !v)}
+                aria-label={`Notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+                className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center relative transition-colors cursor-pointer"
               >
-                <IconBell className="w-6 h-6 text-white/90" stroke={2}/>
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#063D28]" />
-              </div>
+                <Bell size={20} className="text-white" />
+                {unreadCount > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: 'var(--color-green-accent)',
+                      borderColor: 'var(--color-green-dark)'
+                    }}
+                    className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full border-2"
+                  />
+                )}
+              </button>
 
               {isNotifOpen && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-[#E2EDE7] p-4 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                  <div className="flex items-center justify-between border-b border-gray-100 pb-2 mb-2">
-                    <h4 className="font-bold text-[#063D28] text-[15px] text-left">Notifications</h4>
-                    <span className="text-[11px] bg-red-50 text-red-500 font-semibold px-2 py-0.5 rounded-full">New Alert</span>
-                  </div>
-                  
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    <div className="p-2.5 bg-red-50/50 rounded-xl border border-red-100 flex flex-col gap-0.5 text-left">
-                      <span className="text-[12px] font-bold text-red-600">⚠️ Critical Allergy Alert</span>
-                      <p className="text-[11px] text-gray-600">OCR Scan found conflict with your known Penicillin allergy.</p>
-                    </div>
-                    <div className="p-2.5 hover:bg-gray-50 rounded-xl flex flex-col gap-0.5 transition-colors text-left">
-                      <span className="text-[12px] font-semibold text-gray-800">💊 Medication Reminder</span>
-                      <p className="text-[11px] text-gray-500">Glimepiride is due in 2 hours. Take with food.</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div 
-              onClick={() => setActiveTab('profile')} 
-              className="cursor-pointer p-1 rounded-full hover:bg-white/10 transition-colors duration-150"
-              title="Go to Profile"
-            >
-              <IconUserCircle className="w-6 h-6 text-white/90" stroke={2}/>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-end justify-between">
-          <div>
-            <div className="text-[#5DCAA5] text-[11px] font-medium tracking-wide mb-[3px] uppercase">{t(getGreeting())}</div>
-            <div className="text-white text-[24px] font-semibold leading-[1.1]">
-              {currentProfile?.name ?? <span className="opacity-40 text-[18px]">Loading...</span>}
-            </div>
-            
-            {/* Caregiver Mode Dropdown */}
-            <div className="relative mt-2 mb-1" ref={dependentMenuRef}>
-              <div 
-                onClick={() => setIsDependentMenuOpen(!isDependentMenuOpen)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 border border-white/20 rounded-full cursor-pointer transition-colors"
-              >
-                <span className="text-[12px] text-white font-medium">
-                  Managing for: {(!activeProfileContext || activeProfileContext._id === (user?._id || user?.id)) ? 'Myself' : currentProfile?.name}
-                </span>
-                <IconChevronDown className={`w-3.5 h-3.5 text-white transition-transform ${isDependentMenuOpen ? 'rotate-180' : ''}`} />
-              </div>
-              
-              {isDependentMenuOpen && (
-                <div className="absolute left-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-100 p-2 z-50 animate-in fade-in slide-in-from-top-1 duration-100">
-                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2 px-2 pt-1">Select Profile</div>
-                  <button 
-                    onClick={() => { switchActiveProfile(user); setIsDependentMenuOpen(false); }}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${(!activeProfileContext || activeProfileContext._id === (user?._id || user?.id)) ? 'bg-emerald-50 text-[#063D28]' : 'text-gray-700 hover:bg-gray-50'}`}
-                  >
-                    Myself ({user?.name})
-                  </button>
-                  {user?.dependents?.map(dep => (
-                    <button 
-                      key={dep._id}
-                      onClick={() => { switchActiveProfile(dep); setIsDependentMenuOpen(false); }}
-                      className={`w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium transition-colors mt-1 ${activeProfileContext?._id === dep._id ? 'bg-emerald-50 text-[#063D28]' : 'text-gray-700 hover:bg-gray-50'}`}
-                    >
-                      {dep.relation} · {dep.name}
-                    </button>
-                  ))}
-                  <div className="border-t border-gray-100 mt-2 pt-2">
-                    <button 
-                      onClick={() => { setIsDependentMenuOpen(false); setIsAddDependentModalOpen(true); }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-[#1D9E75] hover:bg-emerald-50 transition-colors flex items-center gap-2"
-                    >
-                      <span>➕ Add Dependent</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            <div className="text-white/40 text-[10px] mt-[5px]">
-              {formattedDateStr} &nbsp;·&nbsp; {formattedTimeStr}
-            </div>
-            {/* Connected language selection pill directly beneath date field block */}
-            <div className="relative" ref={langMenuRef}>
-              <div 
-                onClick={() => setIsHomeLangMenuOpen(!isHomeLangMenuOpen)}
-                className="border border-white/20 bg-white/10 rounded-full px-3.5 py-1.5 flex items-center gap-2 max-w-fit mt-3 cursor-pointer hover:bg-white/20 transition-all select-none"
-              >
-                <IconLanguage className="w-3.5 h-3.5 text-white/90"/>
-                <span className="text-white text-[13px] font-medium">
-                  {currentLangName}
-                </span>
-                <IconChevronDown className={`w-3.5 h-3.5 text-white/60 transition-transform duration-200 ${isHomeLangMenuOpen ? 'rotate-180' : ''}`}/>
-              </div>
-
-              {isHomeLangMenuOpen && (
-                <div className="absolute left-0 mt-1 w-[150px] bg-white rounded-xl shadow-lg border border-gray-100 py-1 z-50 animate-in fade-in slide-in-from-top-1 duration-100">
-                  {[
-                    { code: 'en', label: 'English' },
-                    { code: 'kn', label: 'ಕನ್ನಡ' },
-                    { code: 'hi', label: 'हिंदी' }
-                  ].map((lang) => {
-                    const isActive = i18n.language === lang.code;
-                    return (
-                      <button
-                        key={lang.code}
-                        onClick={() => {
-                          i18n.changeLanguage(lang.code);
-                          setIsHomeLangMenuOpen(false);
-                        }}
-                        className={`w-full text-left px-4 py-2.5 text-[15px] flex items-center justify-between transition-colors ${
-                          isActive 
-                            ? 'bg-emerald-50/40 text-[#063D28] font-bold' 
-                            : 'text-gray-700 hover:bg-gray-50'
-                        }`}
+                <Card className="absolute right-0 mt-2 w-72 p-4 z-50 text-[var(--color-text-primary)]">
+                  <div className="flex items-center justify-between border-b border-[var(--border)] pb-2 mb-2">
+                    <h4 className="font-semibold text-sm">Notifications</h4>
+                    {unreadCount > 0 && (
+                      <span
+                        style={{ backgroundColor: 'var(--color-mint-start)', color: 'var(--color-green-dark)' }}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
                       >
-                        <span>{lang.label}</span>
-                        {isActive && (
-                          <span className="w-2 h-2 rounded-full bg-[#063D28] block" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                        {unreadCount} New
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    {notifications.length > 0 ? (
+                      notifications.slice(0, 8).map((notif, idx) => (
+                        <button
+                          key={notif._id || idx}
+                          type="button"
+                          onClick={() => handleMarkNotifRead(notif)}
+                          style={!notif.isRead ? { backgroundColor: 'var(--color-mint-start)' } : undefined}
+                          className={`w-full text-left p-2.5 rounded-xl transition-colors cursor-pointer ${
+                            notif.isRead ? 'opacity-65' : ''
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{notif.title || 'Health Alert'}</div>
+                          <p className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">
+                            {notif.message || notif.body || ''}
+                          </p>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="text-xs text-[var(--color-text-secondary)] text-center py-4">
+                        No notifications yet
+                      </p>
+                    )}
+                  </div>
+                </Card>
               )}
             </div>
+
+            {/* Avatar Shortcut -> /profile */}
+            <button
+              type="button"
+              onClick={() => setActiveTab?.('profile')}
+              aria-label="Open profile"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer"
+            >
+              <Avatar name={currentProfile?.name || ''} size="sm" />
+            </button>
           </div>
-          <HealthScoreRing score={78} />
         </div>
-      </div>
 
-      {/* Content Area with Negative Margin */}
-      <div className="relative z-10 -mt-[18px] rounded-t-[20px] bg-[#F7FAF8] px-3.5 pt-3.5 pb-20">
-        
+        {/* 2. Hero Greeting + Live Date/Time + Anatomy Hologram */}
+        <div className="flex items-center justify-between gap-2 relative z-10">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium text-white/90">{greeting},</div>
+            <h1 className="text-[22px] font-bold leading-tight truncate mt-0.5">
+              {currentProfile?.name || 'Welcome'} 👋
+            </h1>
+            <p className="text-[11px] text-white/80 leading-snug mt-1">
+              Take care of your health, it&apos;s your greatest asset!
+            </p>
+            <p className="text-[10px] text-white/75 font-medium mt-1.5" aria-live="off">
+              {liveDateTime}
+            </p>
+          </div>
+          <AnatomyHologramSvg className="w-24 h-28 shrink-0 -mr-1" />
+        </div>
 
-
-        {/* Scan Hero Button */}
-        <div 
-          onClick={() => navigate('/scan')}
-          className="bg-[#063D28] border border-[#0F6E56] rounded-2xl p-4 flex items-center gap-[14px] mb-3 cursor-pointer hover:opacity-95 active:scale-[0.99] transition-all"
+        {/* Wavy bottom curve */}
+        <svg
+          viewBox="0 0 430 28"
+          preserveAspectRatio="none"
+          className="absolute bottom-0 left-0 right-0 w-full h-6 pointer-events-none"
+          aria-hidden="true"
         >
-          <div className="w-[44px] h-[44px] bg-[#0F6E56] border border-[#1D9E75]/30 rounded-xl flex items-center justify-center shrink-0">
-            <IconScan className="text-[#5DCAA5] w-[22px] h-[22px]"/>
-          </div>
-          <div className="flex-1 text-left">
-            <div className="text-white text-[14px] font-semibold">{t('dashboard.scan_prescription')}</div>
-            <div className="text-[#5DCAA5] text-[11px] mt-0.5">{t('dashboard.scan_subtext')}</div>
-          </div>
-          <IconArrowRight className="text-[#1D9E75] w-[20px] h-[20px]"/>
-        </div>
+          <path d="M0,12 C110,30 310,-4 430,16 L430,28 L0,28 Z" fill="var(--color-mint-start)" />
+        </svg>
+      </header>
 
-        {/* AI Insight Banner */}
-        <div className="bg-white border border-[#D4ECE1] rounded-[14px] p-3 px-3.5 mb-3 flex gap-[11px] items-start shadow-sm">
-          <div className="w-2 h-2 bg-[#1D9E75] rounded-full mt-1.5 shrink-0"></div>
-          <div className="flex-1">
-            <div className="text-[9px] text-[#0F6E56] font-semibold tracking-[0.8px] mb-[3px]">AI INSIGHT</div>
-            <div className="text-[12px] text-[#18181B] leading-[1.45]">Glimepiride due in 2 hrs. Take with food — blood sugar patterns suggest a stable day.</div>
-            <div className="text-[11px] text-[#0F6E56] font-medium mt-[5px] flex items-center gap-[3px] cursor-pointer hover:opacity-85">
-              <span>View full insight</span>
-              <IconArrowRight className="w-[13px] h-[13px]" />
-            </div>
-          </div>
-        </div>
-
-        {/* ABDM Digital Health Locker Banner */}
-        <div 
-          onClick={() => setIsAbhaModalOpen(true)}
-          className="bg-gradient-to-r from-[#042B1C] to-[#0F6E56] border border-[#063D28] rounded-[16px] p-3.5 mb-3 flex items-center justify-between shadow-sm cursor-pointer hover:opacity-95 active:scale-[0.99] transition-all text-white"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-emerald-300" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold text-white">ABHA Digital Health Locker</span>
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
-                  ABDM
-                </span>
+      <div className="px-4 -mt-6 relative z-20 space-y-5">
+        {/* 3. Overlapping Health Score Card (4 states, 24px overlap so title is never clipped) */}
+        {remindersLoading ? (
+          <Skeleton lines={3} />
+        ) : remindersError ? (
+          <ErrorState message={remindersError} onRetry={refetchReminders} />
+        ) : (
+          <Card className="p-4 pt-4">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                Health Score
               </div>
-              <div className="text-[10px] text-emerald-100/80 mt-0.5">
-                Official NRCES FHIR Locker &amp; Aadhaar e-KYC Card
+              <span className="text-[10px] text-[var(--color-text-secondary)]">
+                {!isOnline || isCachedOffline
+                  ? 'Offline · Cached'
+                  : lastSyncedAt
+                    ? `Updated ${lastSyncedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: !use24Hour })}`
+                    : ''}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              {/* Left: Circular Gauge + Status */}
+              <div className="flex flex-col items-center text-center flex-1">
+                <div className="relative">
+                  <AnimatedHealthGauge score={healthScore} />
+                  {healthScore !== null && (
+                    <Heart
+                      size={12}
+                      fill="var(--color-green-accent)"
+                      className="text-[var(--color-green-accent)] absolute bottom-1.5 right-1.5"
+                    />
+                  )}
+                </div>
+                <div className="text-xs font-bold text-[var(--color-text-primary)] mt-1.5">
+                  {scoreStatus.title}
+                </div>
+                <div className="text-[10px] text-[var(--color-text-secondary)] flex items-center gap-1 mt-0.5">
+                  <span>{scoreStatus.sub}</span>
+                  {healthScore !== null && (
+                    <Heart size={10} fill="var(--color-green-accent)" className="text-[var(--color-green-accent)]" />
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
-          <div className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-            <IconArrowRight className="text-white w-4 h-4" />
-          </div>
-        </div>
 
-        {/* Health Tool Grid Title */}
-        <div className="flex justify-between items-center mb-2 px-1">
-          <span className="text-[#18181B] text-[13px] font-semibold">{t('dashboard.health_tools')}</span>
-          <span 
-            onClick={() => navigate('/meds')}
-            className="text-[#0F6E56] text-[11px] font-medium cursor-pointer hover:opacity-80"
-          >
-            {t('dashboard.view_all')}
-          </span>
-        </div>
+              {/* Thin Vertical Divider */}
+              <div className="w-px self-stretch bg-[var(--border)]" />
 
-        {/* Health Tool Grid */}
-        <div className="grid grid-cols-2 gap-2 mb-3">
-          {/* Ask Arogya */}
-          <div 
-            onClick={() => navigate('/ask-arogya')}
-            className="bg-white border border-[#E2EDE7] rounded-[14px] p-3 py-3.5 flex flex-col items-start shadow-sm cursor-pointer hover:opacity-90 active:opacity-80 transition-all active:scale-[0.98]"
-          >
-            <div className="bg-[#E1F5EE] w-9 h-9 rounded-[10px] flex items-center justify-center mb-[9px] shrink-0">
-              <IconMessageChatbot className="w-[18px] h-[18px] text-[#0F6E56]" />
-            </div>
-            <div className="text-[#18181B] text-[12px] font-semibold mb-0.5">{t('tools.ask_arogya')}</div>
-            <div className="text-[#6B7280] text-[10px] leading-normal">{t('tools.ask_arogya_sub')}</div>
-          </div>
-          
-          {/* Drug Interactions */}
-          <div 
-            onClick={() => navigate('/interactions')}
-            className="bg-white border border-[#E2EDE7] rounded-[14px] p-3 py-3.5 flex flex-col items-start shadow-sm cursor-pointer hover:opacity-90 active:opacity-80 transition-all active:scale-[0.98]"
-          >
-            <div className="bg-[#FAEEDA] w-9 h-9 rounded-[10px] flex items-center justify-center mb-[9px] shrink-0">
-              <IconAlertTriangle className="w-[18px] h-[18px] text-[#633806]" />
-            </div>
-            <div className="text-[#18181B] text-[12px] font-semibold mb-0.5">{t('tools.interactions')}</div>
-            <div className="text-[#6B7280] text-[10px] leading-normal">{t('tools.interactions_sub')}</div>
-          </div>
-
-          {/* Symptom Checker */}
-          <div 
-            onClick={() => navigate('/symptoms')}
-            className="bg-white border border-[#E2EDE7] rounded-[14px] p-3 py-3.5 flex flex-col items-start shadow-sm cursor-pointer hover:opacity-90 active:opacity-80 transition-all active:scale-[0.98]"
-          >
-            <div className="bg-[#E6F1FB] w-9 h-9 rounded-[10px] flex items-center justify-center mb-[9px] shrink-0">
-              <IconStethoscope className="w-[18px] h-[18px] text-[#0C447C]" />
-            </div>
-            <div className="text-[#18181B] text-[12px] font-semibold mb-0.5">{t('tools.symptom_checker')}</div>
-            <div className="text-[#6B7280] text-[10px] leading-normal">{t('tools.symptom_sub')}</div>
-          </div>
-
-          {/* Lab Reports */}
-          <div 
-            onClick={() => navigate('/reports')}
-            className="bg-white border border-[#E2EDE7] rounded-[14px] p-3 py-3.5 flex flex-col items-start shadow-sm cursor-pointer hover:opacity-90 active:opacity-80 transition-all active:scale-[0.98]"
-          >
-            <div className="bg-[#EEEDFE] w-9 h-9 rounded-[10px] flex items-center justify-center mb-[9px] shrink-0">
-              <IconTestPipe className="w-[18px] h-[18px] text-[#534AB7]" />
-            </div>
-            <div className="text-[#18181B] text-[12px] font-semibold mb-0.5">{t('tools.lab_reports')}</div>
-            <div className="text-[#6B7280] text-[10px] leading-normal">{t('tools.lab_sub')}</div>
-          </div>
-        </div>
-
-        {/* Schedule List Title */}
-        <div className="flex justify-between items-center mb-2 px-1">
-          <span className="text-[#18181B] text-[13px] font-semibold">{t('dashboard.today_schedule')}</span>
-          <span 
-            onClick={() => navigate('/meds')}
-            className="text-[#0F6E56] text-[11px] font-medium cursor-pointer hover:opacity-80"
-          >
-            {t('dashboard.view_all')}
-          </span>
-        </div>
-
-
-
-        {/* Schedule List */}
-        <div className="bg-white border border-[#E2EDE7] rounded-[14px] overflow-hidden shadow-sm mb-3">
-          <div className="flex flex-col">
-            {displayMeds.map((med, index) => {
-              const statusLower = String(med.status).toLowerCase();
-              const isTaken = statusLower === 'taken' || statusLower === 'done';
-              const isPending = statusLower === 'pending';
-              
-              let pillClass = "status-pill text-[10px] px-2 py-[3px] rounded-full font-semibold shrink-0 select-none";
-              let pillText = "";
-              
-              if (isTaken) {
-                pillClass += " bg-[#E1F5EE] text-[#085041]";
-                pillText = t('status.taken');
-              } else if (isPending) {
-                pillClass += " bg-[#FAEEDA] text-[#633806]";
-                pillText = t('status.pending');
-              } else {
-                pillClass += " bg-[#E6F1FB] text-[#0C447C]";
-                pillText = t('status.scheduled');
-              }
-
-              return (
-                <div key={med.id || index} className="flex items-center gap-[10px] px-3.5 py-[9px] border-b border-[#F7FAF8] last:border-b-0">
-                  <div className="flex flex-col items-center min-w-[36px]">
-                    <div className="text-[10px] text-[#6B7280] font-medium">{med.time}</div>
-                    <div className="w-[1px] h-[10px] bg-[#E2EDE7] my-[2px]"></div>
-                  </div>
-                  
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-[12px] font-semibold text-[#18181B] truncate">{med.name}</h4>
-                    <p className="text-[10px] text-[#6B7280] mt-[1px] truncate">{med.dosage || med.frequency || '1 tablet'}</p>
-                  </div>
-                  <div 
-                    onClick={() => handleStatusUpdate(med.id || med._id, med.status)}
-                    className={`${pillClass} ${isPending ? 'cursor-pointer hover:brightness-95 active:scale-[0.97] transition-all' : ''}`}
+              {/* Right: Steps / Water / Sleep (tappable "Add" empty state — no backend endpoint) */}
+              <div className="flex-1 space-y-2.5 pl-1">
+                {[
+                  {
+                    label: 'Steps',
+                    icon: Footprints,
+                    color: 'var(--color-green-accent)',
+                    bg: 'var(--color-mint-start)'
+                  },
+                  {
+                    label: 'Water',
+                    icon: Droplets,
+                    color: 'var(--color-blue)',
+                    bg: 'var(--color-blue-bg)'
+                  },
+                  {
+                    label: 'Sleep',
+                    icon: Moon,
+                    color: 'var(--color-text-primary)',
+                    bg: 'var(--color-purple-bg)'
+                  }
+                ].map(({ label, icon: Icon, color, bg }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => handleMissingMetricTap(label)}
+                    className="w-full flex items-center justify-between gap-2 text-left min-h-[32px] cursor-pointer"
                   >
-                    {pillText}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <p className="text-[9px] text-[#B0BAC5] text-center pb-3 tracking-[0.3px] mt-6 select-none">
-          {t('dashboard.disclaimer')}
-        </p>
-
-      </div>
-
-      {/* Add Dependent Modal */}
-      {isAddDependentModalOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
-          <div className="bg-white rounded-[20px] shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="bg-[#063D28] p-4 text-white text-center font-bold text-lg">
-              Add New Dependent
+                    <div className="flex items-center gap-2">
+                      <span
+                        style={{ backgroundColor: bg, color }}
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                      >
+                        <Icon size={14} />
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+                        {label}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[var(--color-green-accent)]">
+                      + Add
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <form onSubmit={handleAddDependentSubmit} className="p-5 space-y-4">
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wide mb-1">Full Name</label>
-                <input type="text" required value={newDependentForm.name} onChange={e => setNewDependentForm({...newDependentForm, name: e.target.value})} className="w-full border border-[#E2EDE7] rounded-xl px-3 py-2 text-sm text-[#18181B] focus:outline-none focus:border-[#1D9E75] transition-colors" placeholder="e.g. Ramesh Kumar" />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wide mb-1">Relationship</label>
-                <select required value={newDependentForm.relation} onChange={e => setNewDependentForm({...newDependentForm, relation: e.target.value})} className="w-full border border-[#E2EDE7] rounded-xl px-3 py-2 text-sm text-[#18181B] bg-white focus:outline-none focus:border-[#1D9E75] transition-colors">
-                  <option value="" disabled>Select relation...</option>
-                  <option value="Father">Father</option>
-                  <option value="Mother">Mother</option>
-                  <option value="Spouse">Spouse</option>
-                  <option value="Child">Child</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wide mb-1">Blood Group</label>
-                  <input type="text" value={newDependentForm.bloodGroup} onChange={e => setNewDependentForm({...newDependentForm, bloodGroup: e.target.value})} className="w-full border border-[#E2EDE7] rounded-xl px-3 py-2 text-sm text-[#18181B] focus:outline-none focus:border-[#1D9E75] transition-colors" placeholder="e.g. O+" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#6B7280] uppercase tracking-wide mb-1">Allergies</label>
-                  <input type="text" value={newDependentForm.allergies} onChange={e => setNewDependentForm({...newDependentForm, allergies: e.target.value})} className="w-full border border-[#E2EDE7] rounded-xl px-3 py-2 text-sm text-[#18181B] focus:outline-none focus:border-[#1D9E75] transition-colors" placeholder="e.g. Penicillin" />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setIsAddDependentModalOpen(false)} className="flex-1 bg-gray-100 text-gray-600 font-bold text-sm py-2.5 rounded-xl hover:bg-gray-200 transition-colors">
-                  Cancel
-                </button>
-                <button type="submit" disabled={isAddingDependent} className="flex-1 bg-[#1D9E75] text-white font-bold text-sm py-2.5 rounded-xl hover:bg-[#0F6E56] transition-colors disabled:opacity-50">
-                  {isAddingDependent ? 'Saving...' : 'Register'}
-                </button>
-              </div>
-            </form>
+          </Card>
+        )}
+
+        {/* 4. Quick Actions */}
+        <section className="space-y-2.5">
+          <SectionTitle
+            title="Quick Actions"
+            actionLabel="View All →"
+            onAction={() => setActiveTab?.('meds')}
+          />
+          <div className="grid grid-cols-3 gap-2.5">
+            <IconTile
+              icon={ScanLine}
+              label="Scan Prescription"
+              tone="green"
+              onClick={() => setActiveTab?.('scan')}
+            />
+            <IconTile
+              icon={Droplets}
+              label="Blood Report Analysis"
+              tone="red"
+              onClick={() => setActiveTab?.('blood-report')}
+            />
+            <IconTile
+              icon={Bell}
+              label="Medicine Reminder"
+              tone="blue"
+              onClick={() => setActiveTab?.('meds')}
+            />
           </div>
-        </div>
-      )}
+        </section>
 
-      {/* ── ABDM / ABHA Card Modal ────────────────────────────────────── */}
-      <AbhaCardModal
-        isOpen={isAbhaModalOpen}
-        onClose={() => setIsAbhaModalOpen(false)}
-        initialUser={currentProfile}
-      />
+        {/* 5. AI Health Assistant Banner */}
+        <button
+          type="button"
+          onClick={() => setActiveTab?.('ask-arogya')}
+          style={{
+            background: 'var(--gradient-green)',
+            borderRadius: 'var(--radius-card-lg)',
+            boxShadow: 'var(--shadow-card)'
+          }}
+          className="w-full p-4 text-white flex items-center justify-between gap-3 text-left relative overflow-hidden active:scale-[0.99] transition-transform cursor-pointer"
+        >
+          {/* Faint waveform bars */}
+          <div className="absolute right-14 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-15 pointer-events-none">
+            {[14, 24, 18, 28, 12, 22, 16].map((h, i) => (
+              <span key={i} style={{ height: `${h}px` }} className="w-1 rounded-full bg-white" />
+            ))}
+          </div>
 
-    </motion.div>
+          <div className="flex items-center gap-3 min-w-0 relative z-10">
+            <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+              <div className="relative">
+                <ShieldCheck size={22} className="text-white" />
+                <MessageSquare size={10} className="text-[var(--color-green-dark)] fill-white absolute bottom-0 right-0" />
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="text-[15px] font-semibold leading-tight">AI Health Assistant</div>
+              <div className="text-[11px] text-white/80 truncate mt-0.5">
+                Ask anything about your health...
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 relative z-10">
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveTab?.('voice');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.stopPropagation();
+                  setActiveTab?.('voice');
+                }
+              }}
+              aria-label="Open Voice Assistant"
+              style={{
+                backgroundColor: 'var(--color-surface)',
+                color: 'var(--color-green-dark)'
+              }}
+              className="w-11 h-11 rounded-full flex items-center justify-center shadow-md active:scale-95 transition-transform cursor-pointer"
+            >
+              <Mic size={20} />
+            </span>
+            <span className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center">
+              <ArrowRight size={18} />
+            </span>
+          </div>
+        </button>
+      </div>
+    </div>
   );
 }

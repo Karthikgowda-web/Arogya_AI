@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const pdfParse = require('pdf-parse');
 
 class KnowledgeStore {
   constructor() {
@@ -15,11 +16,50 @@ class KnowledgeStore {
         this.knowledgeIndex = JSON.parse(rawData);
         console.log(`[KnowledgeStore] Successfully loaded ${this.knowledgeIndex.length} semantic chunks.`);
       } else {
-        console.warn(`[KnowledgeStore] Warning: data/vector_store.json not found.`);
+        console.warn(`[KnowledgeStore] data/vector_store.json not found — indexing PDFs from backend/data/ directly.`);
+        this.loadFromPdfs().catch(err =>
+          console.error('[KnowledgeStore] PDF fallback indexing failed:', err.message)
+        );
       }
     } catch (error) {
       console.error("[KnowledgeStore] Error loading vector store:", error);
     }
+  }
+
+  async loadFromPdfs() {
+    const dataDir = path.join(__dirname, '../data');
+    if (!fs.existsSync(dataDir)) return;
+
+    const pdfFiles = fs.readdirSync(dataDir).filter(f => f.toLowerCase().endsWith('.pdf'));
+    const chunks = [];
+
+    for (const file of pdfFiles) {
+      try {
+        const buffer = fs.readFileSync(path.join(dataDir, file));
+        const parsed = await pdfParse(buffer);
+        const cleanText = (parsed.text || '').replace(/\s+/g, ' ').trim();
+        const category = file.toLowerCase().includes('lab') ? 'blood_biomarkers' : 'prescription_qa';
+
+        const chunkSize = 1000;
+        const overlap = 150;
+        for (let i = 0; i < cleanText.length; i += chunkSize - overlap) {
+          const slice = cleanText.slice(i, i + chunkSize).trim();
+          if (slice.length > 40) {
+            chunks.push({
+              id: `${file}_${i}`,
+              source: file,
+              category,
+              text: slice
+            });
+          }
+        }
+      } catch (err) {
+        console.warn(`[KnowledgeStore] Could not parse ${file}:`, err.message);
+      }
+    }
+
+    this.knowledgeIndex = chunks;
+    console.log(`[KnowledgeStore] Indexed ${chunks.length} chunks directly from ${pdfFiles.length} PDFs.`);
   }
 
   // Common BM25-lite scoring mechanism

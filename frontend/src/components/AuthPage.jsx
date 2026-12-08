@@ -47,16 +47,20 @@ const AuthInput = ({ id, label, type, value, onChange, placeholder, autoComplete
 // Main AuthPage Component
 // -----------------------------------------------------------
 export default function AuthPage({ onAuthSuccess }) {
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
   const [showPassword, setShowPassword] = useState(false);
   const isSignUpMode = mode === 'register';
+  const isForgotMode = mode === 'forgot';
+  const isResetMode = mode === 'reset';
 
   // Form fields explicitly bound to a unified state object
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
-    rawPhone: ''
+    rawPhone: '',
+    otp: '',
+    confirmPassword: ''
   });
 
   const handleChange = (e) => {
@@ -66,13 +70,22 @@ export default function AuthPage({ onAuthSuccess }) {
       'auth-name': 'name',
       'auth-email': 'email',
       'auth-password': 'password',
-      'auth-phone': 'rawPhone'
+      'auth-phone': 'rawPhone',
+      'auth-otp': 'otp',
+      'auth-confirm-password': 'confirmPassword'
     };
     const fieldName = fieldMap[id];
     if (fieldName) {
       setFormData(prev => ({ ...prev, [fieldName]: value }));
       // Clear associated errors
-      const errorMap = { 'name': 'name', 'email': 'email', 'password': 'password', 'rawPhone': 'phoneNumber' };
+      const errorMap = {
+        name: 'name',
+        email: 'email',
+        password: 'password',
+        rawPhone: 'phoneNumber',
+        otp: 'otp',
+        confirmPassword: 'confirmPassword'
+      };
       setFieldErrors(f => ({ ...f, [errorMap[fieldName]]: '' }));
     }
   };
@@ -83,9 +96,16 @@ export default function AuthPage({ onAuthSuccess }) {
   const [successMsg, setSuccessMsg] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
-  const switchMode = (newMode) => {
+  const switchMode = (newMode, preserveEmail = false) => {
     setMode(newMode);
-    setFormData({ name: '', email: '', password: '', rawPhone: '' });
+    setFormData(prev => ({
+      name: '',
+      email: preserveEmail ? prev.email : '',
+      password: '',
+      rawPhone: '',
+      otp: '',
+      confirmPassword: ''
+    }));
     setFieldErrors({});
     setServerError('');
     setSuccessMsg('');
@@ -106,8 +126,20 @@ export default function AuthPage({ onAuthSuccess }) {
     }
     if (!formData.email.trim()) errs.email = 'Email address is required.';
     else if (!/\S+@\S+\.\S+/.test(formData.email)) errs.email = 'Please enter a valid email.';
-    if (!formData.password) errs.password = 'Password is required.';
-    else if (formData.password.length < 6) errs.password = 'Password must be at least 6 characters.';
+
+    if (mode === 'login' || mode === 'register' || mode === 'reset') {
+      if (!formData.password) errs.password = 'Password is required.';
+      else if (formData.password.length < 6) errs.password = 'Password must be at least 6 characters.';
+    }
+
+    if (mode === 'reset') {
+      if (!formData.otp.trim() || formData.otp.trim().length < 6) {
+        errs.otp = 'Enter the 6-digit recovery code.';
+      }
+      if (formData.confirmPassword !== formData.password) {
+        errs.confirmPassword = 'Passwords do not match.';
+      }
+    }
     return errs;
   };
 
@@ -125,6 +157,32 @@ export default function AuthPage({ onAuthSuccess }) {
     setIsLoading(true);
 
     try {
+      if (isForgotMode) {
+        const { data } = await axios.post(`${API_BASE}/forgot-password`, {
+          email: formData.email.trim().toLowerCase()
+        });
+        setSuccessMsg(data.message || 'If an account with that email exists, a 6-digit recovery code has been sent.');
+        setTimeout(() => {
+          setMode('reset');
+          setSuccessMsg(data.message || 'Enter the 6-digit code sent to your registered contact.');
+        }, 600);
+        return;
+      }
+
+      if (isResetMode) {
+        const { data } = await axios.post(`${API_BASE}/reset-password`, {
+          email: formData.email.trim().toLowerCase(),
+          otp: formData.otp.trim(),
+          newPassword: formData.password
+        });
+        setSuccessMsg(data.message || 'Password reset successfully! You can now log in.');
+        setTimeout(() => {
+          switchMode('login', true);
+          setSuccessMsg('Password reset! Please log in with your new password.');
+        }, 1200);
+        return;
+      }
+
       // Dynamic route target determination based on active tab state
       const endpointUrl = isSignUpMode 
         ? `${API_BASE_URL}/auth/register` 
@@ -156,7 +214,7 @@ export default function AuthPage({ onAuthSuccess }) {
       }, mode === 'register' ? 800 : 0);
 
     } catch (error) {
-      console.error("Registration error footprint:", error);
+      console.error("Auth error footprint:", error);
       const errorMsg = error.response?.data?.message || error.response?.data?.error || "Something went wrong. Please try again.";
       setServerError(errorMsg);
     } finally {
@@ -194,20 +252,33 @@ export default function AuthPage({ onAuthSuccess }) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.45, ease: 'easeOut', delay: 0.1 }}
         >
-          {/* Tab Switcher */}
-          <div className="auth-tabs" role="tablist">
-            {['login', 'register'].map((tab) => (
-              <button
-                key={tab}
-                role="tab"
-                aria-selected={mode === tab}
-                onClick={() => switchMode(tab)}
-                className={`auth-tab ${mode === tab ? 'auth-tab--active' : ''}`}
-              >
-                {tab === 'login' ? 'Log In' : 'Sign Up'}
-              </button>
-            ))}
-          </div>
+          {/* Tab Switcher (hidden during forgot/reset recovery flow) */}
+          {!isForgotMode && !isResetMode ? (
+            <div className="auth-tabs" role="tablist">
+              {['login', 'register'].map((tab) => (
+                <button
+                  key={tab}
+                  role="tab"
+                  aria-selected={mode === tab}
+                  onClick={() => switchMode(tab)}
+                  className={`auth-tab ${mode === tab ? 'auth-tab--active' : ''}`}
+                >
+                  {tab === 'login' ? 'Log In' : 'Sign Up'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="mb-5 pb-3 border-b border-[#E2EDE7]">
+              <h2 className="text-[17px] font-bold text-[#063D28]">
+                {isForgotMode ? 'Recover Password' : 'Set New Password'}
+              </h2>
+              <p className="text-[12px] text-[#6B7280] mt-1">
+                {isForgotMode
+                  ? 'Enter your registered email to receive a 6-digit recovery code.'
+                  : 'Enter the 6-digit recovery code and choose a new password.'}
+              </p>
+            </div>
+          )}
 
           {/* Form */}
           <form onSubmit={handleSubmit} noValidate className="auth-form">
@@ -277,22 +348,62 @@ export default function AuthPage({ onAuthSuccess }) {
                   error={fieldErrors.email}
                 />
 
-                <AuthInput
-                  id="auth-password"
-                  label="Password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder={isLogin ? 'Enter your password' : 'Min. 6 characters'}
-                  autoComplete={isLogin ? 'current-password' : 'new-password'}
-                  error={fieldErrors.password}
-                  rightSlot={{
-                    onClick: () => setShowPassword(v => !v),
-                    icon: showPassword
-                      ? <EyeOff size={17} className="auth-eye-icon" />
-                      : <Eye size={17} className="auth-eye-icon" />,
-                  }}
-                />
+                {isResetMode && (
+                  <AuthInput
+                    id="auth-otp"
+                    label="6-Digit Recovery Code"
+                    type="text"
+                    value={formData.otp}
+                    onChange={handleChange}
+                    placeholder="Enter 6-digit code"
+                    autoComplete="one-time-code"
+                    error={fieldErrors.otp}
+                  />
+                )}
+
+                {!isForgotMode && (
+                  <AuthInput
+                    id="auth-password"
+                    label={isResetMode ? 'New Password' : 'Password'}
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={handleChange}
+                    placeholder={isLogin ? 'Enter your password' : 'Min. 6 characters'}
+                    autoComplete={isLogin ? 'current-password' : 'new-password'}
+                    error={fieldErrors.password}
+                    rightSlot={{
+                      onClick: () => setShowPassword(v => !v),
+                      icon: showPassword
+                        ? <EyeOff size={17} className="auth-eye-icon" />
+                        : <Eye size={17} className="auth-eye-icon" />,
+                    }}
+                  />
+                )}
+
+                {isResetMode && (
+                  <AuthInput
+                    id="auth-confirm-password"
+                    label="Confirm New Password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    placeholder="Re-enter new password"
+                    autoComplete="new-password"
+                    error={fieldErrors.confirmPassword}
+                  />
+                )}
+
+                {isLogin && (
+                  <div className="flex justify-end -mt-1">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('forgot', true)}
+                      className="text-[12.5px] font-semibold text-[#0F6E56] hover:underline bg-transparent border-none cursor-pointer"
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                )}
               </motion.div>
             </AnimatePresence>
 
@@ -335,6 +446,10 @@ export default function AuthPage({ onAuthSuccess }) {
             >
               {isLoading ? (
                 <Loader2 size={20} className="auth-spinner" />
+              ) : isForgotMode ? (
+                'Send Recovery Code'
+              ) : isResetMode ? (
+                'Reset Password'
               ) : (
                 isLogin ? 'Log In to Aarogya' : 'Create My Account'
               )}
@@ -342,16 +457,29 @@ export default function AuthPage({ onAuthSuccess }) {
           </form>
 
           {/* Footer Switch Prompt */}
-          <p className="auth-switch-prompt">
-            {isLogin ? "Don't have an account? " : 'Already have an account? '}
-            <button
-              type="button"
-              onClick={() => switchMode(isLogin ? 'register' : 'login')}
-              className="auth-switch-link"
-            >
-              {isLogin ? 'Sign Up' : 'Log In'}
-            </button>
-          </p>
+          {isForgotMode || isResetMode ? (
+            <p className="auth-switch-prompt">
+              Remembered your password?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('login', true)}
+                className="auth-switch-link"
+              >
+                Back to Log In
+              </button>
+            </p>
+          ) : (
+            <p className="auth-switch-prompt">
+              {isLogin ? "Don't have an account? " : 'Already have an account? '}
+              <button
+                type="button"
+                onClick={() => switchMode(isLogin ? 'register' : 'login')}
+                className="auth-switch-link"
+              >
+                {isLogin ? 'Sign Up' : 'Log In'}
+              </button>
+            </p>
+          )}
         </motion.div>
 
         {/* Trust Badges */}

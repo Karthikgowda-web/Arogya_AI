@@ -1,153 +1,518 @@
-import React, { useState, useRef, useEffect } from 'react';
-import axios from 'axios';
-import { Send, User, Bot, Loader2, BookOpen } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { API_BASE_URL } from '../config';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  Mic,
+  MicOff,
+  CheckCheck,
+  RefreshCw,
+  AlertCircle,
+  Volume2,
+  Loader2
+} from 'lucide-react';
+import api from '../api';
+import { useAppContext } from '../context/AppContext';
+import { useVoicePipeline } from '../hooks/useVoicePipeline';
+import { Card, Chip, CheckList, Skeleton } from './shared';
 
-export default function AskArogyaChat() {
-  const [messages, setMessages] = useState([
-    { role: 'system', content: "Hello! I am Aarogya AI. I have full access to your clinical manuals, lab value ranges, and coding guidelines. How can I help you today?" }
-  ]);
+const SUGGESTION_CHIPS = [
+  { label: 'Related Tips', prompt: 'What related health and preventive care tips should I follow?' },
+  { label: 'Medicine Info', prompt: 'Can you share general medicine timing and safety guidance?' },
+  { label: 'More', prompt: 'What warning signs should prompt me to see a doctor?' }
+];
+
+const DISCLAIMER_TEXT = 'This is general advice. Always consult a doctor for proper diagnosis.';
+
+function getUserFirstName() {
+  try {
+    const raw = localStorage.getItem('aarogya_user');
+    if (!raw) return 'there';
+    const parsed = JSON.parse(raw);
+    const full = (parsed?.name || '').trim();
+    return full ? full.split(/\s+/)[0] : 'there';
+  } catch {
+    return 'there';
+  }
+}
+
+function getHistoryStorageKey() {
+  try {
+    const raw = localStorage.getItem('aarogya_user');
+    const parsed = raw ? JSON.parse(raw) : null;
+    const uid = parsed?._id || parsed?.id || 'anon';
+    return `aarogya_chat_history_${uid}`;
+  } catch {
+    return 'aarogya_chat_history_anon';
+  }
+}
+
+function parseBotAnswer(content) {
+  const lines = String(content || '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  let leadIn = '';
+  const bullets = [];
+  const paragraphs = [];
+  let sourcesLine = '';
+
+  lines.forEach((line) => {
+    if (line.startsWith('**Sources:**') || line.startsWith('Sources:')) {
+      sourcesLine = line.replace(/\*/g, '');
+      return;
+    }
+    const bulletMatch = line.match(/^[-•*]\s+(.*)$/) || line.match(/^\d+\.\s+(.*)$/);
+    if (bulletMatch) {
+      bullets.push(bulletMatch[1].replace(/\*\*/g, ''));
+      return;
+    }
+    if (!leadIn) {
+      leadIn = line.replace(/\*\*/g, '');
+    } else {
+      paragraphs.push(line.replace(/\*\*/g, ''));
+    }
+  });
+
+  return { leadIn, bullets, paragraphs, sourcesLine };
+}
+
+export default function AskArogyaChat({ onBack }) {
+  const { use24Hour, showToast } = useAppContext();
+  const firstName = getUserFirstName();
+  const storageKey = getHistoryStorageKey();
+
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const endOfMessagesRef = useRef(null);
+  const [isSending, setIsSending] = useState(false);
+  const [failedPrompt, setFailedPrompt] = useState(null);
 
-  // Auto-scroll to bottom
+  const endRef = useRef(null);
+
+  const {
+    isRecording: isListening,
+    isProcessing: isVoiceProcessing,
+    toggleRecording: handleMicToggle,
+    playResponseAudio
+  } = useVoicePipeline({
+    onResult: (res) => {
+      const nowIso = new Date().toISOString();
+      const newMsgs = [];
+      if (res.transcript) {
+        newMsgs.push({
+          id: `u-${Date.now()}`,
+          role: 'user',
+          content: res.transcript,
+          timestamp: nowIso,
+          delivered: true
+        });
+      }
+      if (res.replyText) {
+        newMsgs.push({
+          id: `b-${Date.now() + 1}`,
+          role: 'assistant',
+          content: res.replyText,
+          audioBase64: res.audioBase64 || null,
+          mimeType: res.mimeType || null,
+          language: res.language || 'en',
+          timestamp: nowIso
+        });
+      }
+      if (newMsgs.length > 0) {
+        setMessages(prev => [...prev, ...newMsgs]);
+      }
+    }
+  });
+
+  // Load persisted chat history on mount
   useEffect(() => {
-    endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
-
-  const sendMessage = async (e) => {
-    e.preventDefault();
-    if (!input.trim() || loading) return;
-
-    const userMessage = { role: 'user', content: input };
-    setMessages(prev => [...prev, userMessage]);
-    setInput('');
-    setLoading(true);
-
     try {
-      // Map history excluding the very first system greeting and removing UI-only keys
-      const history = messages.slice(1).map(m => ({ role: m.role === 'system' ? 'assistant' : m.role, content: m.content }));
-      
-      const response = await axios.post(`${API_BASE_URL}/chat/ask-arogya`, {
-        message: userMessage.content,
-        activePrescriptions: "None currently active", // Added prescription context placeholder
-        history
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          setHistoryLoading(false);
+          return;
+        }
+      }
+    } catch (err) {
+      console.error('[AskArogyaChat] Failed to load local history:', err);
+    }
+    setMessages([]);
+    setHistoryLoading(false);
+  }, [storageKey]);
+
+  // Persist messages across app restarts
+  useEffect(() => {
+    if (historyLoading) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(messages));
+    } catch (err) {
+      console.error('[AskArogyaChat] Failed to save local history:', err);
+    }
+  }, [messages, historyLoading, storageKey]);
+
+  // Auto-scroll to newest message
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isSending, historyLoading]);
+
+  const formatTime = useCallback(
+    (iso) => {
+      const d = iso ? new Date(iso) : new Date();
+      return d.toLocaleTimeString('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: !use24Hour
+      });
+    },
+    [use24Hour]
+  );
+
+  const sendQuery = async (textToSend, isRetry = false) => {
+    const trimmed = String(textToSend || '').trim();
+    if (!trimmed || isSending) return;
+
+    setFailedPrompt(null);
+
+    if (!isRetry) {
+      const userMsg = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        content: trimmed,
+        timestamp: new Date().toISOString(),
+        delivered: true
+      };
+      setMessages(prev => [...prev, userMsg]);
+      setInput('');
+    }
+
+    setIsSending(true);
+    try {
+      const historyPayload = messages
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .slice(-10)
+        .map(m => ({ role: m.role, content: m.content }));
+
+      const response = await api.post('/chat/ask-arogya', {
+        message: trimmed,
+        activePrescriptions: 'None currently active',
+        history: historyPayload
       });
 
-      const data = response.data;
-      
-      let finalContent = data.answer;
-      if (data.sources && data.sources.length > 0) {
-        finalContent += `\n\n**Sources:** *${data.sources.join(', ')}*`;
+      const data = response.data || {};
+      let answerText = data.answer || '';
+      if (Array.isArray(data.sources) && data.sources.length > 0) {
+        answerText += `\n\n**Sources:** *${data.sources.join(', ')}*`;
       }
 
-      setMessages(prev => [...prev, { role: 'assistant', content: finalContent }]);
+      const botMsg = {
+        id: `b-${Date.now()}`,
+        role: 'assistant',
+        content: answerText,
+        timestamp: new Date().toISOString()
+      };
+      setMessages(prev => [...prev, botMsg]);
     } catch (err) {
-      console.error(err);
-      setMessages(prev => [...prev, { role: 'assistant', content: "Connection issue. I am temporarily unable to reach the clinical knowledge base. Please try again shortly." }]);
+      console.error('[AskArogyaChat] Request failed:', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message
+      });
+      setFailedPrompt({
+        text: trimmed,
+        error: err.response?.data?.error || 'Unable to reach AI Health Assistant. Please retry.'
+      });
+      showToast('Message failed to send. Tap Retry.', 'error');
     } finally {
-      setLoading(false);
+      setIsSending(false);
     }
   };
 
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    sendQuery(input);
+  };
+
+  const hasBotAnswers = messages.some(m => m.role === 'assistant');
+
   return (
-    <div className="flex flex-col h-[80vh] w-full max-w-4xl mx-auto bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden mt-6">
-      
-      {/* Header */}
-      <div className="bg-[#0A4D3C] text-white p-5 flex items-center justify-between shadow-md z-10">
-        <div className="flex items-center gap-3">
-          <div className="bg-white p-2 rounded-full shadow-sm text-[#0A4D3C]">
-            <BookOpen size={24} />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold font-fraunces">Ask Arogya</h2>
-            <p className="text-xs text-green-100 opacity-90 font-medium tracking-wide uppercase mt-0.5">Clinical Manual & RAG Database</p>
-          </div>
-        </div>
-      </div>
+    <div
+      style={{ background: 'var(--gradient-mint)' }}
+      className="h-[calc(100dvh-66px-env(safe-area-inset-bottom,0px))] flex flex-col overflow-hidden relative"
+    >
+      {/* Faint corner leaf decorations */}
+      <svg
+        viewBox="0 0 120 120"
+        className="absolute top-20 right-0 w-28 h-28 opacity-[0.07] pointer-events-none"
+        aria-hidden="true"
+      >
+        <path d="M110 10C60 15 25 50 20 100C70 95 105 60 110 10Z" fill="var(--color-green-accent)" />
+      </svg>
+      <svg
+        viewBox="0 0 120 120"
+        className="absolute bottom-20 left-0 w-28 h-28 opacity-[0.07] pointer-events-none"
+        aria-hidden="true"
+      >
+        <path d="M10 110C15 60 50 25 100 20C95 70 60 105 10 110Z" fill="var(--color-green-accent)" />
+      </svg>
 
-      {/* Chat History */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-50">
-        {messages.map((msg, idx) => (
-          <motion.div 
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            key={idx} 
-            className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+      {/* Header: dark green gradient with wavy bottom curve, back arrow, white rounded square + green bot icon, left-aligned title */}
+      <header
+        style={{ background: 'var(--gradient-green)' }}
+        className="relative text-white pt-4 pb-8 px-4 shrink-0 z-20"
+      >
+        <div className="flex items-center gap-2.5 min-h-[44px]">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Go back"
+            className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
           >
-            <div className={`flex gap-3 max-w-[85%] ${msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-              
-              {/* Avatar */}
-              <div className="flex-shrink-0">
-                {msg.role === 'user' ? (
-                  <div className="w-10 h-10 rounded-full bg-[#1D9E75] flex items-center justify-center text-white shadow-md">
-                    <User size={20} />
-                  </div>
-                ) : (
-                  <div className="w-10 h-10 rounded-full bg-[#0D1F1A] flex items-center justify-center text-white shadow-md">
-                    <Bot size={20} />
-                  </div>
-                )}
-              </div>
-
-              {/* Message Bubble */}
-              <div className={`p-4 rounded-2xl shadow-sm text-sm leading-relaxed ${
-                msg.role === 'user' 
-                  ? 'bg-[#1D9E75] text-white rounded-tr-none' 
-                  : 'bg-white text-gray-800 border border-gray-100 rounded-tl-none'
-              }`}>
-                {/* Render Markdown cleanly without external deps for now, splitting on newlines */}
-                {msg.content.split('\n').map((line, i) => {
-                  if (line.startsWith('**Sources:**')) {
-                    return <span key={i} className="block mt-2 text-xs italic text-slate-500">{line.replace(/\*/g, '')}</span>
-                  }
-                  return <p key={i} className="min-h-[1rem]">{line}</p>
-                })}
-              </div>
-
-            </div>
-          </motion.div>
-        ))}
-        
-        {loading && (
-          <div className="flex justify-start">
-            <div className="flex gap-3 max-w-[80%]">
-              <div className="w-10 h-10 rounded-full bg-[#0D1F1A] flex items-center justify-center text-white shadow-md">
-                <Bot size={20} />
-              </div>
-              <div className="p-4 rounded-2xl rounded-tl-none bg-white border border-gray-100 shadow-sm flex items-center">
-                <Loader2 size={20} className="animate-spin text-[#1D9E75]" />
-                <span className="ml-3 text-sm text-gray-500 font-medium">Scanning clinical manuals...</span>
-              </div>
-            </div>
+            <ArrowLeft size={20} />
+          </button>
+          <div
+            style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-green-accent)' }}
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs"
+          >
+            <Bot size={18} />
           </div>
+          <h1 className="text-base font-semibold tracking-tight truncate">
+            AI Health Assistant
+          </h1>
+        </div>
+
+        <svg
+          viewBox="0 0 430 24"
+          preserveAspectRatio="none"
+          className="absolute bottom-0 left-0 right-0 w-full h-5 pointer-events-none"
+          aria-hidden="true"
+        >
+          <path d="M0,10 C120,26 310,-4 430,14 L430,24 L0,24 Z" fill="var(--color-mint-start)" />
+        </svg>
+      </header>
+
+      {/* Messages Area */}
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 relative z-10">
+        {historyLoading ? (
+          <div className="space-y-3">
+            <Skeleton lines={3} />
+            <Skeleton lines={2} />
+          </div>
+        ) : (
+          <>
+            {/* Always show greeting bubble */}
+            <div className="flex justify-start">
+              <div
+                style={{
+                  backgroundColor: 'var(--color-surface)',
+                  boxShadow: 'var(--shadow-card)'
+                }}
+                className="max-w-[84%] rounded-[20px] rounded-tl-[6px] p-4 text-xs text-[var(--color-text-primary)] space-y-1.5"
+              >
+                <p className="font-bold text-sm">Hi {firstName}! 👋</p>
+                <p>How can I help you today?</p>
+                <p className="text-[var(--color-text-secondary)] leading-relaxed">
+                  Ask me about symptoms, medicines, reports, or health tips.
+                </p>
+                <div className="text-[10px] text-[var(--color-text-secondary)] text-right pt-1">
+                  {formatTime()}
+                </div>
+              </div>
+            </div>
+
+            {/* Conversation History */}
+            {messages.map((msg) => {
+              if (msg.role === 'user') {
+                return (
+                  <div key={msg.id} className="flex flex-col items-end space-y-1">
+                    <div
+                      style={{
+                        background: 'var(--gradient-green)',
+                        boxShadow: 'var(--shadow-card)'
+                      }}
+                      className="max-w-[82%] rounded-[20px] rounded-br-[6px] px-4 py-3 text-xs text-white leading-relaxed"
+                    >
+                      {msg.content}
+                    </div>
+                    <div className="flex items-center gap-1 text-[10px] text-[var(--color-text-secondary)] px-1">
+                      <span>{formatTime(msg.timestamp)}</span>
+                      <CheckCheck size={13} style={{ color: 'var(--color-green-accent)' }} />
+                    </div>
+                  </div>
+                );
+              }
+
+              const { leadIn, bullets, paragraphs, sourcesLine } = parseBotAnswer(msg.content);
+
+              return (
+                <div key={msg.id} className="flex justify-start">
+                  <Card className="max-w-[90%] rounded-[22px] rounded-tl-[6px] p-4 space-y-3">
+                    {/* Blue bot avatar inline with bold lead-in line */}
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        style={{
+                          backgroundColor: 'var(--color-blue-bg)',
+                          color: 'var(--color-blue)'
+                        }}
+                        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                      >
+                        <Bot size={15} />
+                      </div>
+                      <p className="text-xs font-semibold text-[var(--color-text-primary)] leading-relaxed">
+                        {leadIn || msg.content}
+                      </p>
+                    </div>
+
+                    {/* Shared CheckList for bullet items */}
+                    {bullets.length > 0 && <CheckList items={bullets} />}
+
+                    {/* Additional paragraphs if any */}
+                    {paragraphs.length > 0 && (
+                      <div className="space-y-1.5 text-xs text-[var(--color-text-primary)] leading-relaxed">
+                        {paragraphs.map((p, i) => (
+                          <p key={i}>{p}</p>
+                        ))}
+                      </div>
+                    )}
+
+                    {sourcesLine && (
+                      <p className="text-[10px] italic text-[var(--color-text-secondary)]">
+                        {sourcesLine}
+                      </p>
+                    )}
+
+                    {/* Mandatory Disclaimer Inset Box */}
+                    <div
+                      style={{ backgroundColor: 'var(--color-mint-start)' }}
+                      className="p-3 rounded-2xl text-[11px] text-[var(--color-text-secondary)] leading-relaxed"
+                    >
+                      {DISCLAIMER_TEXT}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          playResponseAudio({
+                            audioBase64: msg.audioBase64,
+                            mimeType: msg.mimeType,
+                            text: msg.content,
+                            language: msg.language
+                          })
+                        }
+                        aria-label="Play voice response"
+                        style={{ color: 'var(--color-green-accent)' }}
+                        className="text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Volume2 size={13} /> Listen
+                      </button>
+                      <span className="text-[10px] text-[var(--color-text-secondary)]">
+                        {formatTime(msg.timestamp)}
+                      </span>
+                    </div>
+                  </Card>
+                </div>
+              );
+            })}
+
+            {/* Typing Indicator (3 animated dots in a bot bubble) */}
+            {isSending && (
+              <div className="flex justify-start">
+                <Card className="rounded-[20px] rounded-tl-[6px] px-4 py-3.5 inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[var(--color-green-accent)] animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-2 h-2 rounded-full bg-[var(--color-green-accent)] animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-2 h-2 rounded-full bg-[var(--color-green-accent)] animate-bounce" style={{ animationDelay: '300ms' }} />
+                </Card>
+              </div>
+            )}
+
+            {/* Error state on failed message with Retry */}
+            {failedPrompt && (
+              <Card className="p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-[var(--color-red)] min-w-0">
+                  <AlertCircle size={16} className="shrink-0" />
+                  <span className="truncate">{failedPrompt.error}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => sendQuery(failedPrompt.text, true)}
+                  className="min-h-[36px] px-3 rounded-full bg-[var(--color-red-bg)] text-[var(--color-red)] text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <RefreshCw size={12} />
+                  <span>Retry</span>
+                </button>
+              </Card>
+            )}
+
+            {/* Suggestion Chips below the last answer */}
+            {hasBotAnswers && !isSending && (
+              <div className="flex gap-2 overflow-x-auto pt-1 pb-1">
+                {SUGGESTION_CHIPS.map((chip) => (
+                  <Chip key={chip.label} onClick={() => sendQuery(chip.prompt)}>
+                    {chip.label}
+                  </Chip>
+                ))}
+              </div>
+            )}
+          </>
         )}
-        <div ref={endOfMessagesRef} />
+        <div ref={endRef} />
       </div>
 
-      {/* Input Form */}
-      <div className="p-4 bg-white border-t border-gray-100">
-        <form onSubmit={sendMessage} className="flex gap-3 relative">
+      {/* Bottom Input Bar (Fixed, white, rounded; NO bottom nav on this screen) */}
+      <div
+        className="p-3 shrink-0 z-20"
+        style={{ paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}
+      >
+        <form
+          onSubmit={handleSubmit}
+          style={{
+            backgroundColor: 'var(--color-surface)',
+            boxShadow: 'var(--shadow-card)'
+          }}
+          className="flex items-center gap-2 rounded-full px-2 py-1.5 border border-[var(--border)]"
+        >
+          <button
+            type="button"
+            onClick={handleMicToggle}
+            disabled={isVoiceProcessing}
+            aria-label={isListening ? 'Stop voice recording' : 'Start voice recording'}
+            style={{
+              background: isListening ? 'var(--color-red)' : 'var(--gradient-green)',
+              color: '#FFFFFF',
+              boxShadow: 'var(--shadow-card)'
+            }}
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
+              isListening ? 'animate-pulse' : ''
+            }`}
+          >
+            {isVoiceProcessing ? <Loader2 size={18} className="animate-spin" /> : isListening ? <MicOff size={18} /> : <Mic size={18} />}
+          </button>
+
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about lab ranges, coding guidelines, or medical advice..."
-            className="flex-1 border border-gray-200 rounded-xl px-5 py-4 text-sm text-gray-900 placeholder-gray-500 bg-white focus:outline-none focus:ring-2 focus:ring-[#1D9E75]/50 focus:border-[#1D9E75] transition-all shadow-inner"
-            disabled={loading}
+            placeholder="Ask a health question..."
+            disabled={isSending}
+            className="flex-1 bg-transparent text-xs text-[var(--color-text-primary)] placeholder-[var(--color-text-secondary)] px-2 py-2 focus:outline-none"
           />
-          <button 
+
+          <button
             type="submit"
-            disabled={loading || !input.trim()}
-            className="absolute right-2 top-2 bottom-2 bg-[#0A4D3C] hover:bg-[#0D1F1A] disabled:opacity-50 text-white rounded-lg px-6 flex items-center justify-center transition-colors shadow-md"
+            disabled={isSending || !input.trim()}
+            aria-label="Send message"
+            style={{ background: 'var(--gradient-green)' }}
+            className="w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 disabled:opacity-40 disabled:cursor-not-allowed transition-transform active:scale-95 cursor-pointer"
           >
-            {loading ? <Loader2 size={20} className="animate-spin" /> : <Send size={20} />}
+            <ArrowRight size={18} />
           </button>
         </form>
       </div>
-
     </div>
   );
 }

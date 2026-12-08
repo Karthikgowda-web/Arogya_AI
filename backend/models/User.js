@@ -32,7 +32,7 @@ const UserSchema = new mongoose.Schema({
   },
   metrics: {
     totalScans: { type: Number, default: 0 },
-    adherenceRate: { type: Number, default: 100 },
+    adherenceRate: { type: Number, default: 0 },
     dayStreak: { type: Number, default: 0 },
     labReportsCount: { type: Number, default: 0 },
     weeklyStreak: {
@@ -49,6 +49,9 @@ const UserSchema = new mongoose.Schema({
   security: {
     appLockEnabled: { type: Boolean, default: false }
   },
+  resetPasswordOtpHash: { type: String, select: false },
+  resetPasswordExpires: { type: Date, select: false },
+  resetPasswordAttempts: { type: Number, default: 0, select: false },
   prescriptions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Prescription' }],
   dependents: [{
     name: { type: String, required: true },

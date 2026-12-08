@@ -81,25 +81,26 @@ router.get('/profile/export', async (req, res) => {
   }
 });
 
-// GET /api/user/stats — Live MongoDB aggregate counts for dashboard widgets
+// GET /api/user/stats — Live MongoDB aggregate counts for dashboard widgets (scoped to authenticated user)
 router.get('/stats', async (req, res) => {
   try {
+    const userId = req.user.id;
     const [totalScans, prescriptionScans, medicationsTaken] = await Promise.all([
-      Prescription.countDocuments(),
-      History.countDocuments({ logType: 'prescription_scanned' }),
-      History.countDocuments({ logType: 'medication_taken' }),
+      Prescription.countDocuments({ userId }),
+      History.countDocuments({ userId, logType: 'prescription_scanned' }),
+      History.countDocuments({ userId, logType: 'medication_taken' }),
     ]);
 
-    // Day streak: count distinct days with at least one medication_taken log
+    // Day streak: count distinct days with at least one medication_taken log for this user
     const streakAgg = await History.aggregate([
-      { $match: { logType: 'medication_taken' } },
+      { $match: { userId: require('mongoose').Types.ObjectId.createFromHexString(userId), logType: 'medication_taken' } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$exactTimestamp' } } } },
       { $count: 'days' }
     ]);
     const dayStreak = streakAgg[0]?.days || 0;
 
-    // Lab reports: count history entries representing blood report uploads
-    const labReports = await History.countDocuments({ title: { $regex: /blood|lab|report/i } });
+    // Lab reports: count history entries representing blood report uploads for this user
+    const labReports = await History.countDocuments({ userId, title: { $regex: /blood|lab|report/i } });
 
     res.json({
       success: true,

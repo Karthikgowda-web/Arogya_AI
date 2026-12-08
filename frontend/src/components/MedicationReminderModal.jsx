@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import api from '../api';
 import { Bell, X, Smartphone, MessageSquare, Clock, CheckCircle2, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { API_BASE_URL } from '../config';
+import { useAppContext } from '../context/AppContext';
 
 export default function MedicationReminderModal({ isOpen, onClose, activeMedication }) {
+  const { activeProfileContext } = useAppContext();
   const [isPushEnabled, setIsPushEnabled] = useState(true);
   const [isSmsEnabled, setIsSmsEnabled] = useState(false);
   const [phone, setPhone] = useState('');
@@ -25,11 +26,17 @@ export default function MedicationReminderModal({ isOpen, onClose, activeMedicat
     setResult(null);
 
     try {
-      const response = await axios.post(`${API_BASE_URL}/reminders/activate`, {
+      const storedUserStr = localStorage.getItem('aarogya_user');
+      const storedUser = storedUserStr ? JSON.parse(storedUserStr) : null;
+      const userId = storedUser ? (storedUser._id || storedUser.id) : null;
+      const isDependent = activeProfileContext && userId && activeProfileContext._id !== userId;
+
+      const response = await api.post('/reminders/activate', {
         medicationName: activeMedication.name,
-        time: activeMedication.time,
+        time: activeMedication.scheduledTime || activeMedication.time,
         channels: { push: isPushEnabled, sms: isSmsEnabled },
-        phone: phone.trim()
+        phone: phone.trim(),
+        ...(isDependent ? { dependentId: activeProfileContext._id } : {})
       });
 
       setResult(response.data.data);

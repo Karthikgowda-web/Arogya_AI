@@ -21,7 +21,7 @@ import { jsPDF } from 'jspdf';
 import api from '../api';
 
 // ── Deterministic SVG QR Code Generator for ABHA ─────────────────────────────
-const AbhaQrCode = ({ value = 'ABHA:91-1234-5678-9012', size = 110 }) => {
+const AbhaQrCode = ({ value = '', size = 110 }) => {
   // Generate a reproducible bit grid based on value string hash
   const gridSize = 21;
   const hash = value.split('').reduce((acc, char, i) => acc + char.charCodeAt(0) * (i + 1), 0);
@@ -303,7 +303,7 @@ export default function AbhaCardModal({ isOpen, onClose, onVerified, initialUser
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
-      doc.text('NATIONAL HEALTH AUTHORITY', cardW / 2, 8, { align: 'center' });
+      doc.text('ABDM DIGITAL HEALTH ID', cardW / 2, 8, { align: 'center' });
       doc.setFontSize(11);
       doc.text('Ayushman Bharat Health Account (ABHA)', cardW / 2, 14, { align: 'center' });
       doc.setFontSize(7.5);
@@ -616,7 +616,7 @@ export default function AbhaCardModal({ isOpen, onClose, onVerified, initialUser
                 <div className="flex items-start justify-between border-b border-white/15 pb-3">
                   <div>
                     <div className="text-[9px] font-semibold tracking-wider text-emerald-200/90 uppercase">
-                      राष्ट्रीय स्वास्थ्य प्राधिकरण · National Health Authority
+                      ABDM Compatible · Digital Health ID
                     </div>
                     <div className="text-[15px] font-black tracking-wide text-white flex items-center gap-2 mt-0.5">
                       <span>ABHA</span>
